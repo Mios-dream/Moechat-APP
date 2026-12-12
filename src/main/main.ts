@@ -20,7 +20,7 @@ import {
 import { setupWidgetIPC } from './ipc/widgetHandlers'
 import { setupConfigIPC } from './config/configManager'
 import { getPermission } from './permission/permission'
-import { createTray } from './tray/appTray'
+import { createTray, getTray } from './tray/appTray'
 import { startAutoService } from './services/autoService'
 import { registerFileProtocol, handleFileProtocol } from './protocol/fileProtocol'
 import { KernelManager } from './services/kernelManager'
@@ -107,7 +107,8 @@ app.whenReady().then(() => {
 })
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') {
+  const tray = getTray()
+  if (process.platform !== 'darwin' && (!tray || tray.isDestroyed())) {
     app.quit()
   }
 })

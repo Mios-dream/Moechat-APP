@@ -1099,7 +1099,7 @@ function onKernelStateUpdate(state: KernelUpdateState): void {
     setStartupStage(
       'dependencies',
       state.statusText || '正在同步运行依赖...',
-      '正在检测 CUDA 环境并从镜像站同步所需依赖',
+      '正在同步核心运行依赖',
       15 + state.progress * 0.5
     )
   } else if (state.operationStatus === 'done') {

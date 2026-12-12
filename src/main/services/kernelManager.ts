@@ -235,7 +235,7 @@ class KernelManager {
       key: 'venv'
     })
 
-    // 4. 检查磁盘空间（建议 ≥20GB，PyTorch + 依赖约需 14GB）
+    // 4. 为核心依赖、模型资源及更新预留磁盘空间。
     const kernelRoot = this.kernelRoot
     let diskSpaceOk = true
     let diskMessage = '磁盘空间充足'
@@ -567,7 +567,7 @@ class KernelManager {
 
   /**
    * 安装环境依赖：uv sync 下载全部依赖并实时上报进度。
-   * 根据运行环境选择 CPU 或 CUDA extra；不使用 `uv run`，避免其隐式 sync 吞掉进度条输出。
+   * 直接调用 uv sync，让进度条可转发到客户端。
    */
   private setupEnvironment(onProgress: (progress: number) => void): Promise<void> {
     const kernelDir = this.kernelDir
@@ -586,19 +586,11 @@ class KernelManager {
         return
       }
 
-      this.state.statusText = '正在检测 CUDA 运行环境...'
+      this.state.statusText = '正在同步核心依赖...'
       this.notifyState()
 
-      this.resolveSyncArgs()
-        .then(({ args, accelerator }) => {
-          this.state.statusText =
-            accelerator === 'cuda'
-              ? '已检测到 NVIDIA CUDA，将安装 GPU 加速依赖...'
-              : '未检测到可用 CUDA，将安装 CPU 依赖...'
-          this.notifyState()
-          log.info(`[setup] uv ${args.join(' ')} (accelerator=${accelerator}, cwd: ${kernelDir})`)
-          return this.runSyncWithProgress(kernelDir, uvExe, args, onProgress)
-        })
+      log.info(`[setup] uv sync (cwd: ${kernelDir})`)
+      this.runSyncWithProgress(kernelDir, uvExe, ['sync'], onProgress)
         .then(() => {
           log.info('依赖安装完成')
           onProgress(1)
@@ -625,45 +617,6 @@ class KernelManager {
       return hasWhl ? rawDir : null
     } catch {
       return null
-    }
-  }
-
-  /** 根据 NVIDIA 驱动可用性选择后端声明的 CPU/CUDA 依赖 extra。 */
-  private async resolveSyncArgs(): Promise<{
-    args: string[]
-    accelerator: 'cpu' | 'cuda'
-  }> {
-    const cpuArgs = ['sync', '--extra', 'cpu']
-    try {
-      const { stdout } = await execAsync(
-        'nvidia-smi --query-gpu=name,driver_version --format=csv,noheader',
-        { timeout: 5000, windowsHide: true }
-      )
-      if (!stdout.trim()) return { args: cpuArgs, accelerator: 'cpu' }
-
-      const [gpuName, driverVersion] = stdout.trim().split(/\r?\n/, 1)[0].split(',')
-      const driver = driverVersion?.trim() ?? '未知'
-      // cu130 wheel 需要 R580+ 驱动。仅存在 nvidia-smi 不代表驱动能加载 CUDA 13，
-      // 驱动过旧时走 CPU，避免下载数 GB 的 CUDA 依赖后才在模型启动阶段失败。
-      const driverMajor = Number.parseInt(driver.split('.')[0], 10)
-      if (!Number.isFinite(driverMajor) || driverMajor < 580) {
-        log.info(`[setup] NVIDIA 驱动 ${driver} 不支持 CUDA 13，使用 CPU 依赖`)
-        return { args: cpuArgs, accelerator: 'cpu' }
-      }
-
-      log.info(`[setup] 检测到 NVIDIA GPU: ${gpuName.trim()} (driver ${driver})`)
-      return {
-        args: [
-          'sync',
-          '--extra',
-          'cuda',
-          '--find-links',
-          'https://mirrors.aliyun.com/pytorch-wheels/cu130'
-        ],
-        accelerator: 'cuda'
-      }
-    } catch {
-      return { args: cpuArgs, accelerator: 'cpu' }
     }
   }
 

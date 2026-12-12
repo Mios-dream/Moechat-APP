@@ -188,8 +188,9 @@ import RoundedButton from '../components/RoundedButton.vue'
 import ServerConfigDialog from '../components/main/ServerConfigDialog.vue'
 import { useConfigStore } from '../stores/useConfigStore'
 import { NotificationService } from '../services/NotificationService'
-import { mergeServerConfig, normalizeServerConfig } from '../types/serverConfig'
+import { changedServerConfig, normalizeServerConfig } from '../types/serverConfig'
 import type { ServerConfig } from '../types/serverConfig'
+import { isAxiosError } from 'axios'
 import { storeToRefs } from 'pinia'
 import { ref, onMounted, onUnmounted } from 'vue'
 import { request } from '@shared/api/request'
@@ -253,15 +254,18 @@ async function openServerConfigDialog(): Promise<void> {
 }
 
 async function saveServerConfig(updatedConfig: ServerConfig): Promise<void> {
+  if (!serverConfigDraft.value) return
+  const changes = changedServerConfig({ ...serverConfigDraft.value }, { ...updatedConfig })
+  if (!Object.keys(changes).length) {
+    showServerConfigDialog.value = false
+    return
+  }
   isSavingServerConfig.value = true
   try {
-    const response = await request.post('/api/update_config', { data: updatedConfig })
+    const response = await request.post('/api/update_config', { data: changes })
     const result = response.data
-    if (result?.config && serverConfigDraft.value) {
-      serverConfigDraft.value = mergeServerConfig(
-        serverConfigDraft.value,
-        result.config as Record<string, unknown>
-      )
+    if (result?.config) {
+      serverConfigDraft.value = normalizeServerConfig(result.config)
     }
 
     notificationService.success({
@@ -271,9 +275,10 @@ async function saveServerConfig(updatedConfig: ServerConfig): Promise<void> {
     showServerConfigDialog.value = false
   } catch (error) {
     console.error('保存服务器配置失败:', error)
+    const detail = isAxiosError(error) ? error.response?.data?.detail : undefined
     notificationService.error({
       title: '保存失败',
-      message: '配置更新失败，请稍后重试'
+      message: typeof detail === 'string' ? detail : '配置更新失败，请稍后重试'
     })
   } finally {
     isSavingServerConfig.value = false

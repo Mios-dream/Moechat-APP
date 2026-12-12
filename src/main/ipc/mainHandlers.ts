@@ -9,7 +9,7 @@ import { windowRegistry } from '../windows'
 export function setupMainIPC(): void {
   registerOn(CHANNELS.APP_HIDE, () => {
     const win = windowRegistry.getWindowByType('main')
-    if (win) win.hide()
+    if (win) win.close()
   })
 
   registerOn(CHANNELS.APP_MINIMIZE, () => {

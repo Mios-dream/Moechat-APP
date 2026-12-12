@@ -6,11 +6,19 @@ import appIconLinux from '/resources/icon/app.png?asset'
 
 const appIcon = process.platform === 'win32' ? appIconWin : appIconLinux
 
-let tray: Tray
+let tray: Tray | undefined
+
+function openMainWindow(): void {
+  void createWindow(mainWindowConfig, { showImmediately: true })
+}
 
 function createTray(): Tray {
   tray = new Tray(appIcon)
   const contextMenu = Menu.buildFromTemplate([
+    {
+      label: '打开主窗口',
+      click: openMainWindow
+    },
     {
       label: '退出',
       role: 'quit'
@@ -19,23 +27,21 @@ function createTray(): Tray {
   tray.setToolTip('MoeChat')
   tray.setContextMenu(contextMenu)
 
-  tray.on('click', () => {
-    createWindow(mainWindowConfig, { showImmediately: true })
-  })
+  tray.on('click', openMainWindow)
 
   tray.on('right-click', () => {
-    tray.popUpContextMenu()
+    tray?.popUpContextMenu()
   })
 
   return tray
 }
 
-function getTray(): Tray {
+function getTray(): Tray | undefined {
   return tray
 }
 
 function setTrayTip(message: string): void {
-  tray.setToolTip(message)
+  tray?.setToolTip(message)
 }
 
 export { getTray, createTray, setTrayTip }

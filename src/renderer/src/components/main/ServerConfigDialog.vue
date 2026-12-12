@@ -111,59 +111,59 @@
 
         <section class="config-section">
           <div class="section-header">
-            <h3>TTS</h3>
-            <span class="section-badge">语音合成</span>
+            <h3>语音合成</h3>
           </div>
-          <div class="section-grid two-column">
+          <p class="genie-status">保存 Genie‑TTS 设置后，重启核心以应用更改。</p>
+          <div v-if="localConfig.TTS.genie" class="section-grid two-column">
             <div class="field-card">
-              <label class="field-label">模式</label>
-              <div class="field-description">例如 local</div>
-              <SimpleInput
-                v-model="localConfig.TTS.mode"
-                class="input-container"
-                placeholder="local"
+              <label class="field-label" for="genie-data-dir">GenieData 目录</label>
+              <input
+                id="genie-data-dir"
+                v-model.trim="localConfig.TTS.genie.data_dir"
+                class="config-input"
+                type="text"
+                placeholder="data/models/GenieData"
               />
             </div>
-
             <div class="field-card">
-              <label class="field-label">GPT-SoVITS Lite</label>
-              <div class="field-description">保持当前开关状态</div>
-              <div class="inline-toggle-group">
-                <div class="inline-toggle-item">
-                  <span>use_bert</span>
-                  <ToggleSwitch
-                    :model-value="localConfig.TTS.gptsovits_lite.use_bert"
-                    @update:model-value="localConfig.TTS.gptsovits_lite.use_bert = $event"
-                  />
-                </div>
-                <div class="inline-toggle-item">
-                  <span>use_flash_attn</span>
-                  <ToggleSwitch
-                    :model-value="localConfig.TTS.gptsovits_lite.use_flash_attn"
-                    @update:model-value="localConfig.TTS.gptsovits_lite.use_flash_attn = $event"
-                  />
-                </div>
+              <label class="field-label" for="genie-roberta">中文 BERT 模型</label>
+              <input
+                id="genie-roberta"
+                v-model.trim="localConfig.TTS.genie.roberta_variant"
+                list="genie-roberta-variants"
+                class="config-input"
+              />
+              <datalist id="genie-roberta-variants">
+                <option value="fp32-split">FP32 分段</option>
+                <option value="fp32">FP32</option>
+                <option value="fp32-external">FP32 外置权重</option>
+                <option value="fp16">FP16</option>
+                <option value="int8">INT8</option>
+              </datalist>
+            </div>
+            <div v-for="option in genieToggleOptions" :key="option.key" class="field-card">
+              <div class="inline-toggle-item">
+                <label :id="`genie-${option.key}`" class="field-label">{{ option.label }}</label>
+                <ToggleSwitch
+                  v-model="localConfig.TTS.genie[option.key]"
+                  :aria-labelledby="`genie-${option.key}`"
+                />
               </div>
+              <div class="field-description">{{ option.description }}</div>
             </div>
-          </div>
-        </section>
-
-        <section class="config-section">
-          <div class="section-header">
-            <h3>GSV</h3>
-            <span class="section-badge">语音接口</span>
-          </div>
-          <div class="section-grid">
-            <div class="field-card">
-              <label class="field-label">API 地址</label>
-              <div class="field-description">GSV 语音接口地址</div>
-              <SimpleInput
-                v-model="localConfig.TTS.gptsovits.api"
-                class="input-container"
-                placeholder="http://127.0.0.1:9880/tts"
+            <div v-for="option in genieNumberOptions" :key="option.key" class="field-card">
+              <label class="field-label" :for="`genie-${option.key}`">{{ option.label }}</label>
+              <input
+                :id="`genie-${option.key}`"
+                v-model.number="localConfig.TTS.genie[option.key]"
+                class="config-input"
+                type="number"
+                :min="option.min"
+                step="1"
               />
             </div>
           </div>
+          <p v-else class="genie-status">请更新 MoeChat 核心以配置 Genie‑TTS。</p>
         </section>
       </div>
 
@@ -195,7 +195,29 @@ import SimpleInput from '../SimpleInput.vue'
 import ToggleSwitch from '../ToggleSwitch.vue'
 import { computed, ref, watch } from 'vue'
 import { normalizeServerConfig } from '@renderer/types/serverConfig'
-import type { ServerConfig } from '@renderer/types/serverConfig'
+import type { GenieConfig, ServerConfig } from '@renderer/types/serverConfig'
+
+type GenieKeys<T> = {
+  [K in keyof GenieConfig]: GenieConfig[K] extends T ? K : never
+}[keyof GenieConfig]
+
+const genieToggleOptions: { key: GenieKeys<boolean>; label: string; description: string }[] = [
+  { key: 'low_memory_mode', label: '低内存模式', description: '按需加载角色和文本编码器' },
+  { key: 'require_bert', label: '强制中文 BERT', description: '模型缺失时报告错误' },
+  { key: 'gpt_append_kv', label: '原地 KV 缓存', description: '优先使用对应的 CPU 优化解码图' },
+  {
+    key: 'unload_after_inference',
+    label: '合成后卸载',
+    description: '释放角色会话，下次合成时重载'
+  },
+  { key: 'split_sentence', label: '自动分句', description: '按标点拆分长文本后合成' }
+]
+
+const genieNumberOptions: { key: GenieKeys<number>; label: string; min: number }[] = [
+  { key: 'ort_intra_op_threads', label: 'ORT 推理线程数', min: 1 },
+  { key: 'character_cache_size', label: '角色缓存数量', min: 1 },
+  { key: 'reference_audio_cache_size', label: '参考特征缓存数量', min: 0 }
+]
 
 interface Props {
   modelValue: boolean
@@ -235,21 +257,6 @@ const closeDialog = (): void => {
 const submitConfig = (): void => {
   emit('submit', localConfig.value)
 }
-
-// const updateNullableString = (setter: (value: string | null) => void) => {
-//   return (value: string | number): void => {
-//     const text = String(value).trim()
-//     setter(text ? text : null)
-//   }
-// }
-// const updateNumber = (setter: (value: number) => void) => {
-//   return (value: string | number): void => {
-//     const parsedValue = Number(String(value))
-//     if (Number.isFinite(parsedValue)) {
-//       setter(parsedValue)
-//     }
-//   }
-// }
 </script>
 
 <style scoped>
@@ -385,10 +392,21 @@ const submitConfig = (): void => {
   font-size: 13px;
 }
 
-.inline-toggle-group {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
+.config-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid #e6d8df;
+  border-radius: 8px;
+  color: #4a4a4a;
+  background: white;
+  font: inherit;
+}
+
+.genie-status {
+  margin: 14px 0;
+  color: #68636a;
+  font-size: 13px;
 }
 
 .inline-toggle-item {

@@ -16,8 +16,7 @@ export interface AssistantBaseInfo {
 
 export interface GSVSetting {
   textLang: string
-  gptModelPath: string
-  sovitsModelPath: string
+  genieModelDir?: string
   refAudioPath: string
   promptText: string
   promptLang: string
@@ -75,7 +74,7 @@ export interface AssistantInfo extends AssistantBaseInfo {
   startWith: string[]
   settings: AssistantSettings
   gsvSetting: GSVSetting
-  emotionSetting: Record<string, any>
+  emotionSetting: Record<string, unknown>
 }
 
 export interface AssistantAssets {

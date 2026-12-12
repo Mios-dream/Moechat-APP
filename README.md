@@ -185,7 +185,7 @@ https://github.com/user-attachments/assets/3878b0fc-fefb-49b6-b987-5f663cce9b48
    Linux 构建前置要求：
    - 后端需产出 Linux 资产包：`build-asset-bundle.ps1 -Platform linux`（在 Windows 上亦可执行，仅下载 manylinux 轮子）
    - 准备 Linux 版 uv：`scripts\build-python-runtime.ps1 -Platform linux`
-   - 目标发行版需 glibc ≥ 2.28（Ubuntu 18.04+ / Debian 10+），torch 2.7+ 仅发布 manylinux_2_28 轮子
+   - 目标发行版需与内嵌 Python 和核心依赖的 Linux wheel 兼容
 
 ## 📂 项目结构
 

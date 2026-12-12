@@ -30,14 +30,7 @@ export interface ServerConfig {
     }
   }
   TTS: {
-    mode: string
-    gptsovits_lite: {
-      use_bert: boolean
-      use_flash_attn: boolean
-    }
-    gptsovits: {
-      api: string
-    }
+    genie?: GenieConfig
   }
   WakeWord: {
     enable: boolean
@@ -45,6 +38,19 @@ export interface ServerConfig {
     keywords_score: number
     keywords_threshold: number
   }
+}
+
+export interface GenieConfig {
+  data_dir: string
+  low_memory_mode: boolean
+  roberta_variant: string
+  require_bert: boolean
+  gpt_append_kv: boolean
+  ort_intra_op_threads: number
+  unload_after_inference: boolean
+  character_cache_size: number
+  reference_audio_cache_size: number
+  split_sentence: boolean
 }
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> => {
@@ -82,16 +88,7 @@ export const createDefaultServerConfig = (): ServerConfig => ({
       stream: false
     }
   },
-  TTS: {
-    mode: '',
-    gptsovits_lite: {
-      use_bert: false,
-      use_flash_attn: false
-    },
-    gptsovits: {
-      api: ''
-    }
-  },
+  TTS: {},
   WakeWord: {
     enable: false,
     provider: '',
@@ -113,8 +110,11 @@ export function mergeServerConfig<T extends Record<string, any>>(
     }
 
     const existingValue = mergedConfig[key]
-    if (isPlainObject(existingValue) && isPlainObject(value)) {
-      mergedConfig[key] = mergeServerConfig(existingValue, value)
+    if (isPlainObject(value)) {
+      mergedConfig[key] = mergeServerConfig(
+        isPlainObject(existingValue) ? existingValue : {},
+        value
+      )
       continue
     }
 
@@ -130,4 +130,21 @@ export function normalizeServerConfig(config: unknown): ServerConfig {
   }
 
   return mergeServerConfig(createDefaultServerConfig(), config)
+}
+
+export function changedServerConfig(
+  current: Record<string, unknown>,
+  updated: Record<string, unknown>
+): Record<string, unknown> {
+  const changes: Record<string, unknown> = {}
+  for (const [key, value] of Object.entries(updated)) {
+    const before = current[key]
+    if (isPlainObject(before) && isPlainObject(value)) {
+      const nested = changedServerConfig(before, value)
+      if (Object.keys(nested).length) changes[key] = nested
+    } else if (JSON.stringify(before) !== JSON.stringify(value)) {
+      changes[key] = value
+    }
+  }
+  return changes
 }

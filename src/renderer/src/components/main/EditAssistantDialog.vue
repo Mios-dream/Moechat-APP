@@ -293,66 +293,15 @@
               <div class="divider"></div>
               <form class="setting-from">
                 <div class="title">
-                  <label for="gptModelPath">GPT模型</label>
-                  <div class="description">合成语音的GPT模型文件地址(模型以ckpt结尾)</div>
+                  <label for="genieModelDir">Genie‑TTS 模型目录</label>
+                  <div class="description">填写核心所在机器上的 ONNX 角色目录</div>
                 </div>
-                <div class="voice-file-picker">
-                  <input
-                    id="gptModelPath"
-                    v-model="formData.gsvSetting.gptModelPath"
-                    type="text"
-                    placeholder="留空则使用默认助手的语音配置"
-                    @input="handleGptModelPathInput"
-                  />
-                  <button
-                    type="button"
-                    class="file-picker-btn"
-                    title="选择GPT模型文件"
-                    aria-label="选择GPT模型文件"
-                    @click="triggerGptModelSelect"
-                  >
-                    <font-awesome-icon icon="fa-solid fa-folder-open" />
-                  </button>
-                  <input
-                    ref="gptModelInput"
-                    type="file"
-                    accept=".ckpt"
-                    style="display: none"
-                    @change="handleGptModelSelect"
-                  />
-                </div>
-              </form>
-              <div class="divider"></div>
-              <form class="setting-from">
-                <div class="title">
-                  <label for="sovitsModelPath">SOVITS模型</label>
-                  <div class="description">合成语音的SOVITS模型文件地址(模型为pth结尾)</div>
-                </div>
-                <div class="voice-file-picker">
-                  <input
-                    id="sovitsModelPath"
-                    v-model="formData.gsvSetting.sovitsModelPath"
-                    type="text"
-                    placeholder="留空则使用默认助手的语音配置"
-                    @input="handleSovitsModelPathInput"
-                  />
-                  <button
-                    type="button"
-                    class="file-picker-btn"
-                    title="选择SOVITS模型文件"
-                    aria-label="选择SOVITS模型文件"
-                    @click="triggerSovitsModelSelect"
-                  >
-                    <font-awesome-icon icon="fa-solid fa-folder-open" />
-                  </button>
-                  <input
-                    ref="sovitsModelInput"
-                    type="file"
-                    accept=".pth"
-                    style="display: none"
-                    @change="handleSovitsModelSelect"
-                  />
-                </div>
+                <input
+                  id="genieModelDir"
+                  v-model.trim="formData.gsvSetting.genieModelDir"
+                  type="text"
+                  placeholder="例如 女仆/models/onnx"
+                />
               </form>
 
               <div class="divider"></div>
@@ -616,15 +565,9 @@ const characterImageInput = ref<HTMLInputElement>()
 const live2dModelInput = ref<HTMLInputElement>()
 const selectedCharacterImages = ref<File[]>([])
 const selectedLive2dModel = ref<File | null>(null)
-const gptModelInput = ref<HTMLInputElement>()
-const sovitsModelInput = ref<HTMLInputElement>()
 const refAudioInput = ref<HTMLInputElement>()
-const selectedGptModelFile = ref<File | null>(null)
-const selectedSovitsModelFile = ref<File | null>(null)
 const selectedRefAudioFile = ref<File | null>(null)
 const originalVoicePaths = ref({
-  gptModelPath: '',
-  sovitsModelPath: '',
   refAudioPath: ''
 })
 const assetsDirty = ref(false)
@@ -647,8 +590,7 @@ interface PresetResource {
   type: string
   description: string
   files: {
-    gptModel: string
-    sovitsModel: string
+    genieModelDir?: string
     refAudio: string
   }
   config: {
@@ -702,8 +644,7 @@ function createNullAssistant(): AssistantInfo {
     },
     gsvSetting: {
       textLang: '',
-      gptModelPath: '',
-      sovitsModelPath: '',
+      genieModelDir: '',
       refAudioPath: '',
       promptText: '',
       promptLang: '',
@@ -737,12 +678,8 @@ function resetForm(): void {
   selectedFile.value = null
   selectedCharacterImages.value = []
   selectedLive2dModel.value = null
-  selectedGptModelFile.value = null
-  selectedSovitsModelFile.value = null
   selectedRefAudioFile.value = null
   originalVoicePaths.value = {
-    gptModelPath: '',
-    sovitsModelPath: '',
     refAudioPath: ''
   }
   assetsDirty.value = false
@@ -761,12 +698,6 @@ function resetForm(): void {
   }
   if (live2dModelInput.value) {
     live2dModelInput.value.value = ''
-  }
-  if (gptModelInput.value) {
-    gptModelInput.value.value = ''
-  }
-  if (sovitsModelInput.value) {
-    sovitsModelInput.value.value = ''
   }
   if (refAudioInput.value) {
     refAudioInput.value.value = ''
@@ -789,24 +720,12 @@ watch(
         messageExamples: [...(newAssistant.messageExamples || [])]
       }
       originalVoicePaths.value = {
-        gptModelPath: normalizeStoredResourcePath(
-          newAssistant.name,
-          'models',
-          newAssistant.gsvSetting?.gptModelPath || ''
-        ),
-        sovitsModelPath: normalizeStoredResourcePath(
-          newAssistant.name,
-          'models',
-          newAssistant.gsvSetting?.sovitsModelPath || ''
-        ),
         refAudioPath: normalizeStoredResourcePath(
           newAssistant.name,
           'voice',
           newAssistant.gsvSetting?.refAudioPath || ''
         )
       }
-      selectedGptModelFile.value = null
-      selectedSovitsModelFile.value = null
       selectedRefAudioFile.value = null
 
       // 如果有头像，设置预览
@@ -1008,16 +927,6 @@ const checkLocalPathExists = async (targetPath: string): Promise<boolean | null>
 const warnMissingLocalVoicePaths = async (): Promise<void> => {
   const pathChecks = [
     {
-      label: 'GPT模型',
-      path: formData.value.gsvSetting.gptModelPath,
-      selectedFile: selectedGptModelFile.value
-    },
-    {
-      label: 'SOVITS模型',
-      path: formData.value.gsvSetting.sovitsModelPath,
-      selectedFile: selectedSovitsModelFile.value
-    },
-    {
       label: '参考音频',
       path: formData.value.gsvSetting.refAudioPath,
       selectedFile: selectedRefAudioFile.value
@@ -1051,35 +960,9 @@ const warnMissingLocalVoicePaths = async (): Promise<void> => {
   }
 }
 
-const triggerGptModelSelect = (): void => {
-  if (!isSubmitting.value) {
-    gptModelInput.value?.click()
-  }
-}
-
-const triggerSovitsModelSelect = (): void => {
-  if (!isSubmitting.value) {
-    sovitsModelInput.value?.click()
-  }
-}
-
 const triggerRefAudioSelect = (): void => {
   if (!isSubmitting.value) {
     refAudioInput.value?.click()
-  }
-}
-
-const handleGptModelPathInput = (): void => {
-  selectedGptModelFile.value = null
-  if (gptModelInput.value) {
-    gptModelInput.value.value = ''
-  }
-}
-
-const handleSovitsModelPathInput = (): void => {
-  selectedSovitsModelFile.value = null
-  if (sovitsModelInput.value) {
-    sovitsModelInput.value.value = ''
   }
 }
 
@@ -1087,28 +970,6 @@ const handleRefAudioPathInput = (): void => {
   selectedRefAudioFile.value = null
   if (refAudioInput.value) {
     refAudioInput.value.value = ''
-  }
-}
-
-const handleGptModelSelect = (event: Event): void => {
-  const input = event.target as HTMLInputElement
-  if (input.files && input.files[0]) {
-    selectedGptModelFile.value = input.files[0]
-    formData.value.gsvSetting.gptModelPath = input.files[0].name
-    assetsDirty.value = true
-    dirtyAssetTypes.value.add('models')
-    dirtyAssetTypes.value.add('audio')
-  }
-}
-
-const handleSovitsModelSelect = (event: Event): void => {
-  const input = event.target as HTMLInputElement
-  if (input.files && input.files[0]) {
-    selectedSovitsModelFile.value = input.files[0]
-    formData.value.gsvSetting.sovitsModelPath = input.files[0].name
-    assetsDirty.value = true
-    dirtyAssetTypes.value.add('models')
-    dirtyAssetTypes.value.add('audio')
   }
 }
 
@@ -1131,40 +992,6 @@ const uploadVoiceResources = async (): Promise<boolean> => {
 
   try {
     const assistantName = formData.value.name
-
-    if (selectedGptModelFile.value) {
-      const buffer = await readFileAsBuffer(selectedGptModelFile.value)
-      const saveResult = await window.api.assistant.saveAssistantResourceFile({
-        fileData: buffer,
-        assistantName,
-        subDir: 'models',
-        fileName: selectedGptModelFile.value.name,
-        oldRelativePath: originalVoicePaths.value.gptModelPath
-      })
-      if (!saveResult.success) {
-        console.error('GPT模型上传失败:', saveResult.error)
-        return false
-      }
-      formData.value.gsvSetting.gptModelPath = selectedGptModelFile.value.name
-      originalVoicePaths.value.gptModelPath = saveResult.path
-    }
-
-    if (selectedSovitsModelFile.value) {
-      const buffer = await readFileAsBuffer(selectedSovitsModelFile.value)
-      const saveResult = await window.api.assistant.saveAssistantResourceFile({
-        fileData: buffer,
-        assistantName,
-        subDir: 'models',
-        fileName: selectedSovitsModelFile.value.name,
-        oldRelativePath: originalVoicePaths.value.sovitsModelPath
-      })
-      if (!saveResult.success) {
-        console.error('SOVITS模型上传失败:', saveResult.error)
-        return false
-      }
-      formData.value.gsvSetting.sovitsModelPath = selectedSovitsModelFile.value.name
-      originalVoicePaths.value.sovitsModelPath = saveResult.path
-    }
 
     if (selectedRefAudioFile.value) {
       const buffer = await readFileAsBuffer(selectedRefAudioFile.value)
@@ -1591,8 +1418,6 @@ const handleSubmit = async (): Promise<void> => {
       gsvSetting: {
         ...formData.value.gsvSetting,
         // app-resource/assistants 路径兼容旧数据，仅保留文件名；手动输入地址保持原值
-        gptModelPath: normalizeVoicePathForStorage(formData.value.gsvSetting.gptModelPath),
-        sovitsModelPath: normalizeVoicePathForStorage(formData.value.gsvSetting.sovitsModelPath),
         refAudioPath: normalizeVoicePathForStorage(formData.value.gsvSetting.refAudioPath)
       },
       birthday: new Date(formData.value.birthday).toISOString().split('T')[0]
@@ -1775,8 +1600,7 @@ const applySelectedPreset = (): void => {
   const preset = presets.value.find((p) => p.name === selectedPresetName.value)
   if (!preset) return
 
-  formData.value.gsvSetting.gptModelPath = preset.files.gptModel
-  formData.value.gsvSetting.sovitsModelPath = preset.files.sovitsModel
+  formData.value.gsvSetting.genieModelDir = preset.files.genieModelDir ?? ''
   formData.value.gsvSetting.refAudioPath = preset.files.refAudio
   formData.value.gsvSetting.promptText = preset.config.promptText
   formData.value.gsvSetting.textLang = preset.config.textLang
