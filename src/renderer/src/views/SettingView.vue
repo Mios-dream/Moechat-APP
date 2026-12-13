@@ -1,163 +1,139 @@
 <template>
   <div class="background-container">
-    <div class="dashboard-content">
-      <h1 class="page-title">设置</h1>
-      <nav class="settings-tabs" aria-label="设置分类">
-        <button
-          v-for="tab in tabs"
-          :key="tab.id"
-          type="button"
-          :aria-pressed="activeTab === tab.id"
-          @click="selectTab(tab.id)"
-        >
-          {{ tab.label }}
-        </button>
-      </nav>
-
-      <div v-if="activeTab === 'software'" class="setting-container">
-        <h2 class="setting-title">启动与更新</h2>
-        <div class="setting-item">
-          <form class="setting-form">
-            <div class="title">
-              <label for="autoStartOnBoot">开机启动</label>
-              <div class="description">应用会在开机时自动启动</div>
-            </div>
-            <ToggleSwitch
-              :model-value="config.autoStartOnBoot"
-              @update:model-value="(v) => change('autoStartOnBoot', v)"
-            />
-          </form>
-          <div class="divider"></div>
-          <form class="setting-form">
-            <div class="title">
-              <label for="autoUpdate">自动更新</label>
-              <div class="description">当有新版本发布时，会尝试自动更新</div>
-            </div>
-            <ToggleSwitch
-              :model-value="config.autoUpdate"
-              @update:model-value="(v) => change('autoUpdate', v)"
-            />
-          </form>
-          <div class="divider"></div>
-          <form class="setting-form">
-            <div class="title">
-              <label for="silentMode">静默模式</label>
-              <div class="description">启动时不会自动打开主窗口</div>
-            </div>
-            <ToggleSwitch
-              :model-value="config.silentMode"
-              @update:model-value="(v) => change('silentMode', v)"
-            />
-          </form>
-        </div>
-        <h2 class="setting-title">外观</h2>
-        <div class="setting-item">
-          <form class="setting-form">
-            <div class="title">
-              <label for="themeColor">主题色</label>
-              <div class="description">设置应用的主题颜色</div>
-            </div>
-            <div class="color-picker-container">
-              <span class="color-value">{{ config.themeColor || '#fb7299' }}</span>
-              <div class="color-picker-wrapper" @click="triggerColorPicker">
-                <div
-                  class="color-preview"
-                  :style="{ backgroundColor: config.themeColor || '#fb7299' }"
-                ></div>
-              </div>
-              <input
-                ref="colorInputRef"
-                type="color"
-                class="color-input"
-                :value="config.themeColor || '#fb7299'"
-                @input="handleColorChange"
-              />
-            </div>
-          </form>
-        </div>
-      </div>
-
-      <div v-else-if="activeTab === 'models' || activeTab === 'advanced'" class="setting-container">
-        <template v-if="activeTab === 'advanced'">
-          <h2 class="setting-title">诊断</h2>
-          <div class="setting-item">
-            <div class="setting-form">
-              <div class="title">
-                <label id="debug-mode-label">调试模式</label>
-                <div class="description">窗口打开时显示开发者工具</div>
-              </div>
-              <ToggleSwitch
-                :model-value="config.debugMode"
-                aria-labelledby="debug-mode-label"
-                @update:model-value="(value) => change('debugMode', value)"
-              />
-            </div>
-            <div class="divider"></div>
-            <div class="setting-form">
-              <span>运行日志</span>
-              <RoundedButton @click="openLogs">打开日志目录</RoundedButton>
-            </div>
-          </div>
-        </template>
-        <p v-if="isLoadingServerConfig" role="status" class="config-status">正在读取配置…</p>
-        <div v-else-if="configLoadError" class="setting-item">
-          <div class="setting-form">
-            <span role="alert">{{ configLoadError }}</span>
-            <RoundedButton @click="loadRuntimeConfig">重试</RoundedButton>
-          </div>
-        </div>
-        <template v-else-if="serverConfigDraft">
-          <fieldset class="runtime-fields" :disabled="isSavingServerConfig">
-            <RuntimeSettingsPanel v-model="serverConfigDraft" :section="activeTab" />
-          </fieldset>
-          <div class="runtime-actions">
-            <RoundedButton
-              :disabled="!hasRuntimeChanges || isSavingServerConfig"
-              @click="resetRuntimeConfig"
+    <div class="dashboard-content settings-view">
+      <header class="settings-header">
+        <h1 class="page-title">设置</h1>
+        <p class="page-title-description">管理应用偏好、模型与本地推理</p>
+      </header>
+      <div class="settings-workspace">
+        <div class="settings-toolbar">
+          <nav class="settings-nav" aria-label="设置分类">
+            <button
+              v-for="tab in tabs"
+              :key="tab.id"
+              type="button"
+              :aria-current="activeTab === tab.id ? 'page' : undefined"
+              @click="selectTab(tab.id)"
             >
-              撤销更改
-            </RoundedButton>
-            <RoundedButton
-              :disabled="!hasRuntimeChanges || isSavingServerConfig"
-              @click="saveRuntimeConfig"
-            >
-              {{ isSavingServerConfig ? '保存中…' : '保存配置' }}
-            </RoundedButton>
-          </div>
-        </template>
-      </div>
-
-      <div v-else class="setting-container">
-        <h2 class="setting-title">关于项目</h2>
-        <div class="setting-item">
-          <div class="setting-form">
-            <div class="title">
-              <label for="project-info">项目信息</label>
-              <div class="description">MoeChat桌面助手客户端</div>
-            </div>
-            <div class="support-buttons">
-              <button class="support-button" @click="openProjectHomepage">核心项目</button>
-              <button class="support-button" @click="openSupportPage">助手项目</button>
-            </div>
-          </div>
-          <div class="divider"></div>
-          <form class="setting-form">
-            <div class="title">
-              <label for="version-info">版本信息</label>
-              <div class="description">当前版本和更新信息</div>
-            </div>
-            <div class="version-info">
-              <span class="version-text">v{{ currentVersion }}</span>
-              <RoundedButton :disabled="isCheckingUpdate" @click="checkForUpdatesAndConfirm">
-                {{ isCheckingUpdate ? '检查中...' : '检查更新' }}
+              <FontAwesomeIcon :icon="tab.icon" aria-hidden="true" />
+              <span>{{ tab.label }}</span>
+            </button>
+          </nav>
+          <div v-if="activeTab === 'advanced' && serverConfigDraft" class="settings-save">
+            <span role="status">{{ hasRuntimeChanges ? '有未保存的更改' : '' }}</span>
+            <div v-if="hasRuntimeChanges || isSavingServerConfig" class="settings-actions">
+              <RoundedButton :disabled="isSavingServerConfig" @click="resetRuntimeConfig">
+                撤销更改
+              </RoundedButton>
+              <RoundedButton :disabled="isSavingServerConfig" @click="saveRuntimeConfig">
+                {{ isSavingServerConfig ? '保存中…' : '保存配置' }}
               </RoundedButton>
             </div>
-          </form>
+          </div>
         </div>
+
+        <section
+          ref="scrollArea"
+          class="settings-scroll"
+          :class="{ 'settings-scroll--software': activeTab === 'software' }"
+          :aria-label="currentTab.label"
+        >
+          <template v-if="activeTab === 'software'">
+            <section class="settings-group">
+              <h2>启动与更新</h2>
+              <div v-for="option in startupOptions" :key="option.key" class="settings-row">
+                <div>
+                  <label :for="option.key">{{ option.label }}</label>
+                  <p :id="`${option.key}-description`">{{ option.description }}</p>
+                </div>
+                <ToggleSwitch
+                  :id="option.key"
+                  :described-by="`${option.key}-description`"
+                  :model-value="config[option.key]"
+                  :disabled="option.key === 'autoStartOnBoot' && isChangingAutoStart"
+                  @update:model-value="changeStartupOption(option.key, $event)"
+                />
+              </div>
+            </section>
+
+            <section class="settings-group">
+              <h2>外观</h2>
+              <div class="settings-row">
+                <div>
+                  <label for="settings-theme-color">主题色</label>
+                  <p id="theme-color-description">应用按钮和选中状态使用的颜色</p>
+                </div>
+                <div class="theme-color">
+                  <span>{{ config.themeColor || '#fb7299' }}</span>
+                  <input
+                    id="settings-theme-color"
+                    type="color"
+                    aria-describedby="theme-color-description"
+                    :value="config.themeColor || '#fb7299'"
+                    @input="change('themeColor', ($event.target as HTMLInputElement).value)"
+                  />
+                </div>
+              </div>
+            </section>
+
+            <section class="settings-group">
+              <h2>诊断</h2>
+              <div class="settings-row">
+                <div>
+                  <label for="settings-debug-mode">调试模式</label>
+                  <p id="debug-mode-description">窗口打开时显示开发者工具</p>
+                </div>
+                <ToggleSwitch
+                  id="settings-debug-mode"
+                  :model-value="config.debugMode"
+                  described-by="debug-mode-description"
+                  @update:model-value="change('debugMode', $event)"
+                />
+              </div>
+              <div class="settings-row">
+                <div>运行日志</div>
+                <RoundedButton @click="openLogs"> 打开日志目录 </RoundedButton>
+              </div>
+            </section>
+            <section class="settings-group">
+              <h2>关于项目</h2>
+              <div class="settings-row">
+                <div>
+                  <div>MoeChat</div>
+                  <p>桌面助手客户端</p>
+                </div>
+                <div class="settings-actions">
+                  <RoundedButton @click="openProjectHomepage"> 核心项目 </RoundedButton>
+                  <RoundedButton @click="openSupportPage"> 助手项目 </RoundedButton>
+                </div>
+              </div>
+              <div class="settings-row">
+                <div>
+                  <div>应用版本</div>
+                  <p v-if="currentVersion" class="version-text">v{{ currentVersion }}</p>
+                </div>
+                <RoundedButton :disabled="isCheckingUpdate" @click="checkForUpdatesAndConfirm">
+                  {{ isCheckingUpdate ? '检查中…' : '检查更新' }}
+                </RoundedButton>
+              </div>
+            </section>
+          </template>
+          <template v-else>
+            <p v-if="isLoadingServerConfig" class="settings-status" role="status">正在读取配置…</p>
+            <div v-else-if="configLoadError" class="settings-group">
+              <div class="settings-row">
+                <span role="alert">{{ configLoadError }}</span>
+                <RoundedButton @click="loadRuntimeConfig"> 重试 </RoundedButton>
+              </div>
+            </div>
+            <fieldset v-else-if="serverConfigDraft" :disabled="isSavingServerConfig">
+              <RuntimeSettingsPanel v-model="serverConfigDraft" />
+            </fieldset>
+          </template>
+        </section>
       </div>
     </div>
 
-    <!-- 更新弹窗 -->
     <UpdateModal
       v-model="showUpdateModal"
       :current-version="currentVersion"
@@ -170,9 +146,12 @@
 </template>
 
 <script setup lang="ts">
+import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
+import { faSliders } from '@fortawesome/free-solid-svg-icons/faSliders'
+import { faWrench } from '@fortawesome/free-solid-svg-icons/faWrench'
+import RoundedButton from '../components/RoundedButton.vue'
 import ToggleSwitch from '../components/ToggleSwitch.vue'
 import UpdateModal from '../components/UpdateDialog.vue'
-import RoundedButton from '../components/RoundedButton.vue'
 import RuntimeSettingsPanel from '../components/main/RuntimeSettingsPanel.vue'
 import { useConfigStore } from '../stores/useConfigStore'
 import { NotificationService } from '../services/NotificationService'
@@ -182,17 +161,24 @@ import { storeToRefs } from 'pinia'
 import { computed, ref, onMounted, onUnmounted } from 'vue'
 
 const tabs = [
-  { id: 'software', label: '软件设置' },
-  { id: 'models', label: '模型与推理' },
-  { id: 'advanced', label: '高级设置' },
-  { id: 'about', label: '关于' }
+  { id: 'software', label: '软件设置', icon: faSliders },
+  { id: 'advanced', label: '高级设置', icon: faWrench }
 ] as const
 type SettingsTab = (typeof tabs)[number]['id']
 const activeTab = ref<SettingsTab>('software')
+const currentTab = computed(() => tabs.find((tab) => tab.id === activeTab.value) ?? tabs[0])
+const scrollArea = ref<HTMLElement | null>(null)
+
+const startupOptions = [
+  { key: 'autoStartOnBoot', label: '开机启动', description: '登录系统时启动 MoeChat' },
+  { key: 'autoUpdate', label: '自动更新', description: '有新版本时自动尝试更新' },
+  { key: 'silentMode', label: '静默模式', description: '启动时不自动打开主窗口' }
+] as const
 
 const configStore = useConfigStore()
 const { config } = storeToRefs(configStore)
 
+const isChangingAutoStart = ref(false)
 const isCheckingUpdate = ref(false)
 // 更新弹窗相关状态
 const showUpdateModal = ref(false)
@@ -214,29 +200,15 @@ const runtimeChanges = computed(() =>
 )
 const hasRuntimeChanges = computed(() => Object.keys(runtimeChanges.value).length > 0)
 
-const colorInputRef = ref<HTMLInputElement | null>(null)
-
-function triggerColorPicker(): void {
-  if (colorInputRef.value) {
-    colorInputRef.value.click()
-  }
-}
-function handleColorChange(event: Event): void {
-  const target = event.target as HTMLInputElement
-  change('themeColor', target.value)
-}
-
 onMounted(async () => {
   currentVersion.value = await window.api.appUpdate.getCurrentVersion()
 })
 
 function selectTab(tab: SettingsTab): void {
+  if (activeTab.value === tab) return
   activeTab.value = tab
-  if (
-    (tab === 'models' || tab === 'advanced') &&
-    !serverConfigDraft.value &&
-    !isLoadingServerConfig.value
-  ) {
+  scrollArea.value?.scrollTo(0, 0)
+  if (tab === 'advanced' && !serverConfigDraft.value && !isLoadingServerConfig.value) {
     void loadRuntimeConfig()
   }
 }
@@ -351,13 +323,23 @@ async function confirmUpdate(): Promise<void> {
   }
 }
 
-// 开机启动需要特殊处理（调用 Electron API）
-const handleAutoStartChange = async (value: boolean): Promise<void> => {
+async function changeStartupOption(
+  key: (typeof startupOptions)[number]['key'],
+  value: boolean
+): Promise<void> {
+  if (key !== 'autoStartOnBoot') {
+    change(key, value)
+    return
+  }
+
+  isChangingAutoStart.value = true
   try {
     await window.api.setAutoStartOnBoot(value)
-    configStore.updateConfig('autoStartOnBoot', value)
+    await configStore.updateConfig(key, value)
   } catch (error) {
     console.error('Failed to update auto start:', error)
+  } finally {
+    isChangingAutoStart.value = false
   }
 }
 
@@ -365,238 +347,213 @@ function change<K extends keyof typeof config.value>(
   key: K,
   value: (typeof config.value)[K]
 ): void {
-  if (key === 'autoStartOnBoot') {
-    handleAutoStartChange(value as boolean)
-    return
-  }
   configStore.updateConfig(key, value)
 }
 </script>
 
 <style scoped>
-.settings-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  width: fit-content;
-  padding: 4px;
-  border: 1px solid #e5dce1;
-  border-radius: 14px;
-  background: #fff;
-  margin-bottom: 20px;
+.settings-view {
+  --settings-text: #262329;
+  --settings-muted: #6e6871;
+  --settings-line: #ebe7eb;
+  --settings-surface: #fff;
+  --settings-tint: color-mix(in srgb, var(--theme-color) 10%, white);
+  --settings-accent: color-mix(in srgb, var(--theme-color) 48%, #422130);
+
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 14px;
+  padding-inline: clamp(20px, 3vw, 42px);
+  color: var(--settings-text);
 }
 
-.settings-tabs button {
-  border: 0;
-  border-radius: 10px;
+.settings-view .page-title {
+  margin: 0;
+  color: var(--theme-color);
+  line-height: 1.25;
+}
+
+.settings-header .page-title-description {
+  margin: 5px 0 0;
+  color: var(--settings-muted);
+  font-size: 14px;
+}
+
+.settings-workspace {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--settings-line);
+  border-radius: 16px;
+  background: var(--settings-surface);
+  box-shadow: 0 4px 14px rgb(54 37 54 / 7%);
+}
+
+.settings-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  min-height: 60px;
+  padding: 8px clamp(16px, 2.5vw, 30px);
+  border-bottom: 1px solid var(--settings-line);
+}
+
+.settings-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
+  background: #f3f1f3;
+}
+
+.settings-nav button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 32px;
+  padding: 5px 13px;
+  border: 1px solid transparent;
+  border-radius: 7px;
   background: transparent;
-  color: #514852;
-  padding: 9px 16px;
+  color: var(--settings-muted);
   font: inherit;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
 }
 
-.settings-tabs button:hover,
-.settings-tabs button[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--theme-color) 16%, white);
-  color: #312431;
+.settings-nav button:hover {
+  color: var(--settings-accent);
 }
 
-.settings-tabs button[aria-pressed='true'] {
-  font-weight: 650;
+.settings-nav button[aria-current] {
+  border-color: var(--settings-line);
+  background: var(--settings-surface);
+  color: var(--settings-accent);
+  box-shadow: 0 1px 2px rgb(44 26 46 / 8%);
 }
 
-.runtime-fields {
-  border: 0;
+.settings-scroll {
+  min-width: 0;
+  min-height: 0;
+  container-type: inline-size;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 clamp(16px, 2.5vw, 30px) 108px;
+  scroll-padding-block: 16px 108px;
+  scrollbar-gutter: stable;
+  scrollbar-color: #cfc7d0 transparent;
+}
+
+.settings-scroll--software {
+  scrollbar-width: none;
+  scrollbar-gutter: auto;
+}
+
+.settings-group {
+  min-width: 0;
+  padding-block: 19px 13px;
+}
+
+.settings-group + .settings-group {
+  border-top: 1px solid var(--settings-line);
+}
+
+.settings-group h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+  line-height: 1.35;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 46px;
+  padding: 8px 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.settings-row + .settings-row {
+  border-top: 1px solid var(--settings-line);
+}
+
+.settings-row p,
+.settings-status,
+.settings-save > span {
+  margin: 3px 0 0;
+  color: var(--settings-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.settings-status {
+  margin-top: 20px;
+}
+
+.settings-scroll fieldset {
+  min-inline-size: 0;
   margin: 0;
   padding: 0;
-  min-inline-size: 0;
+  border: 0;
 }
 
-.runtime-actions {
+.settings-save,
+.settings-actions {
   display: flex;
-  justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 14px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
 }
 
-.config-status {
-  color: #514852;
+.settings-save {
+  margin-inline-start: auto;
 }
 
-.divider {
-  width: 100%;
-  height: 1px;
-  background-color: #e0e0e0;
-  margin-top: 10px;
-  margin-bottom: 10px;
+.settings-save > span {
+  margin: 0 4px 0 0;
 }
 
-.setting-container {
-  width: 100%;
-  /* height: 100%; */
-  scrollbar-width: none;
-  margin-bottom: 50px;
-}
-
-.setting-title {
-  display: flex;
-  font-size: 20px;
-  font-weight: bold;
-  margin-top: 20px;
-  margin-left: 5px;
-}
-
-.setting-item {
-  display: flex;
-  background-color: rgba(255, 255, 255, 0.8);
-  border-radius: 15px;
-  padding: 20px;
-  flex-direction: column;
-  margin-bottom: 20px;
-  margin-top: 10px;
-}
-
-.setting-form {
-  height: 40px;
-  width: 100%;
+.theme-color {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  gap: 8px;
+  color: var(--settings-muted);
+  font:
+    13px ui-monospace,
+    monospace;
 }
 
-.setting-form .title {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: space-between;
-}
-
-.setting-form .title .description {
-  font-size: 12px;
-  color: gray;
-}
-
-/* 新增的支持按钮样式 */
-.support-buttons {
-  display: flex;
-  gap: 10px;
-}
-
-.support-button {
-  padding: 8px 16px;
-  background-color: var(--theme-color);
-  box-shadow: 0 4px 12px rgba(251, 114, 153, 0.3);
-  border: 2px solid transparent;
-  color: white;
-  border-radius: 50px;
+.theme-color input {
+  width: 34px;
+  height: 30px;
+  padding: 3px;
+  border: 1px solid var(--settings-line);
+  border-radius: 7px;
+  background: white;
   cursor: pointer;
-  font-size: 14px;
-  transition: background-color 0.2s;
 }
 
-.support-button:hover {
-  background-color: var(--theme-color);
+.theme-color input::-webkit-color-swatch-wrapper {
+  padding: 0;
 }
 
-/* 版本信息样式 */
-.version-info {
-  display: flex;
-  align-items: center;
-  gap: 15px;
+.theme-color input::-webkit-color-swatch {
+  border: 0;
+  border-radius: 3px;
 }
 
-.version-text {
-  font-size: 14px;
-  color: #666;
-  font-weight: 500;
-}
-
-.color-picker-container {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.color-picker-wrapper {
-  width: 40px;
-  height: 40px;
-  border-radius: 50%;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 2px solid #ddd;
-  box-sizing: border-box;
-  transition:
-    transform 0.2s,
-    border-color 0.2s;
-}
-
-.color-picker-wrapper:hover {
-  transform: scale(1.1);
-  border-color: var(--theme-color);
-}
-
-.color-preview {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
-}
-
-.color-input {
-  position: absolute;
-  right: 0;
-  display: flex;
-  width: 0;
-  height: 0;
-  opacity: 0;
-}
-
-.color-value {
-  font-family: monospace;
-  font-size: 14px;
-  color: var(--theme-color);
-}
-
-/* ─── 模式切换器 ────────────────────────────────────── */
-
-.mode-switcher {
-  display: flex;
-  gap: 0;
-  border-radius: 25px;
-  border: 2px solid transparent;
-}
-
-.mode-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 8px 16px;
-  border: 2px solid transparent;
-  border-radius: 20px;
-  background: transparent;
-  color: #888;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  letter-spacing: 0.05em;
-  min-width: 80px;
-}
-
-.mode-btn.active {
-  color: #fff;
-  background-color: var(--theme-color);
-  border: 2px solid var(--theme-color);
-  box-shadow: 0 4px 12px rgba(251, 114, 153, 0.3);
-}
-
-.mode-btn:not(.active):hover {
-  color: var(--theme-color);
+.settings-nav button:focus-visible,
+.theme-color input:focus-visible {
+  outline: 2px solid var(--theme-color-dark);
+  outline-offset: 2px;
 }
 </style>

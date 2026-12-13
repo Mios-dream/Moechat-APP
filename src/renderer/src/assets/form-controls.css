@@ -1,0 +1,57 @@
+.form-control-label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--theme-text-color-dark);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: start;
+}
+
+.form-control {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 38px;
+  padding: 8px 12px;
+  border: 1px solid #ddd7de;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--theme-text-color-dark);
+  font: inherit;
+  font-size: 14px;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.form-control.with-icon {
+  padding-inline-start: 50px;
+}
+
+input.form-control {
+  user-select: text;
+}
+
+.form-control::placeholder {
+  color: #766e76;
+}
+
+.form-control:hover:not(:disabled) {
+  border-color: #afa3af;
+}
+
+.form-control:focus {
+  outline: none;
+  border-color: var(--theme-color-dark);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-color) 20%, transparent);
+}
+
+.form-control.has-error {
+  border-color: #ca4b60;
+}
+
+.form-control:disabled {
+  cursor: not-allowed;
+  background: #f8f6f8;
+}

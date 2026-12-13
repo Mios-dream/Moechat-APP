@@ -1,20 +1,25 @@
 <template>
-  <div class="toggle-switch" :class="{ checked: modelValue, disabled: disabled }" @click="toggle">
-    <div class="toggle-slider">
-      <div class="toggle-thumb"></div>
-    </div>
+  <label class="toggle-switch" :class="{ checked: modelValue, disabled: disabled }">
+    <span class="toggle-slider" aria-hidden="true">
+      <span class="toggle-thumb"></span>
+    </span>
     <input
+      :id="id"
       type="checkbox"
+      role="switch"
+      :aria-describedby="describedBy"
       class="toggle-input"
       :checked="modelValue"
       :disabled="disabled"
-      @change="toggle"
+      @change="handleChange"
     />
-  </div>
+  </label>
 </template>
 
 <script setup lang="ts">
 interface Props {
+  id?: string
+  describedBy?: string
   modelValue?: boolean
   disabled?: boolean
 }
@@ -30,10 +35,10 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<Emits>()
 
-const toggle = (): void => {
-  if (!props.disabled) {
-    emit('update:modelValue', !props.modelValue)
-  }
+function handleChange(event: Event): void {
+  const input = event.target as HTMLInputElement
+  emit('update:modelValue', input.checked)
+  input.checked = props.modelValue
 }
 </script>
 
@@ -41,6 +46,7 @@ const toggle = (): void => {
 .toggle-switch {
   position: relative;
   display: inline-block;
+  flex: 0 0 auto;
   width: 60px;
   height: 30px;
   cursor: pointer;
@@ -59,6 +65,11 @@ const toggle = (): void => {
   border: 1px solid #bcbcbc;
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.toggle-switch:has(.toggle-input:focus-visible) {
+  outline: 2px solid var(--theme-color-dark);
+  outline-offset: 3px;
 }
 
 .toggle-slider {

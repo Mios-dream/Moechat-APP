@@ -1,6 +1,8 @@
 <template>
   <div class="themed-input-container">
-    <label v-if="label" :for="id" class="input-label">{{ label }}</label>
+    <label v-if="label" :for="id" :class="themed ? 'form-control-label' : 'input-label'">
+      {{ label }}
+    </label>
     <div class="input-wrapper">
       <input
         :id="id"
@@ -9,13 +11,17 @@
         :placeholder="placeholder"
         :disabled="disabled"
         :readonly="readonly"
-        class="themed-input"
+        :min="min"
+        :step="step"
         :class="{
+          'form-control': themed,
+          'themed-input': !themed,
           focused: isFocused,
           'has-error': hasError || localError,
           'with-icon': $slots.icon
         }"
         @input="handleInput"
+        @compositionend="handleInput"
         @focus="isFocused = true"
         @blur="handleBlur"
       />
@@ -36,18 +42,23 @@
 
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import '../assets/form-controls.css'
 
 interface Props {
   modelValue?: string | number
   label?: string
   placeholder?: string
   type?: string
+  min?: number
+  step?: number
+  themed?: boolean
   id?: string
   disabled?: boolean
   readonly?: boolean
   hasError?: boolean
   errorMessage?: string
   helperText?: string
+  updateOnInput?: boolean
   validator?: (value: string) => Promise<boolean> // 添加校验函数
   validationErrorMessage?: string // 自定义校验错误信息
 }
@@ -63,6 +74,7 @@ const props = withDefaults(defineProps<Props>(), {
   hasError: false,
   errorMessage: '',
   helperText: '',
+  updateOnInput: false,
   validator: undefined,
   validationErrorMessage: '输入值无效'
 })
@@ -90,6 +102,14 @@ const handleInput = (event: Event): void => {
   localValue.value = target.value
   // 输入时清除本地错误
   localError.value = ''
+  if (
+    props.updateOnInput &&
+    !props.validator &&
+    !(event instanceof InputEvent && event.isComposing) &&
+    localValue.value !== props.modelValue
+  ) {
+    emit('update:modelValue', localValue.value)
+  }
 }
 
 const handleBlur = async (): Promise<void> => {

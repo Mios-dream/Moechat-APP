@@ -1,200 +1,211 @@
 <template>
   <div class="runtime-settings">
-    <section v-if="section === 'models'" class="config-section">
-      <div class="section-header">
-        <h3>通用模型</h3>
-      </div>
-      <div class="section-grid two-column">
-        <div class="field-card">
-          <label class="field-label">API 地址</label>
-          <div class="field-description">用于 LLM 请求的接口地址</div>
-          <SimpleInput
-            v-model="localConfig.LLM.api"
-            class="input-container"
-            placeholder="https://.../v1"
-          />
-        </div>
-
-        <div class="field-card">
-          <label class="field-label">模型名称</label>
-          <div class="field-description">例如 qwen3.5-plus</div>
-          <SimpleInput
-            v-model="localConfig.LLM.model"
-            class="input-container"
-            placeholder="qwen3.5-plus"
-          />
-        </div>
-
-        <div class="field-card">
-          <label class="field-label">API Key</label>
-          <div class="field-description">大模型服务密钥</div>
-          <SimpleInput
-            v-model="localConfig.LLM.key"
-            class="input-container"
-            placeholder="输入密钥"
-          />
-        </div>
-
-        <div class="field-card">
-          <label class="field-label">思考模式</label>
-          <div class="field-description">启用后会开启 enable_thinking</div>
-          <ToggleSwitch
-            :model-value="localConfig.LLM.extra_config.enable_thinking"
-            @update:model-value="localConfig.LLM.extra_config.enable_thinking = $event"
-          />
-        </div>
-      </div>
-    </section>
-
-    <section v-if="section === 'models'" class="config-section">
-      <div class="section-header">
-        <h3>聊天模型</h3>
-      </div>
-      <div class="section-grid two-column">
-        <div class="field-card">
-          <label class="field-label">API 地址</label>
-          <div class="field-description">用于对话场景的接口地址</div>
-          <SimpleInput
-            v-model="localConfig.ChatLLM.api"
-            class="input-container"
-            placeholder="https://.../v1"
-          />
-        </div>
-
-        <div class="field-card">
-          <label class="field-label">模型名称</label>
-          <div class="field-description">例如 qwen-flash-character</div>
-          <SimpleInput
-            v-model="localConfig.ChatLLM.model"
-            class="input-container"
-            placeholder="qwen-flash-character"
-          />
-        </div>
-
-        <div class="field-card">
-          <label class="field-label">API Key</label>
-          <div class="field-description">对话模型密钥</div>
-          <SimpleInput
-            v-model="localConfig.ChatLLM.key"
-            class="input-container"
-            placeholder="输入密钥"
-          />
-        </div>
-
-        <div class="field-card">
-          <label class="field-label">思考模式</label>
-          <div class="field-description">启用后会开启 enable_thinking</div>
-          <ToggleSwitch
-            :model-value="localConfig.ChatLLM.extra_config.enable_thinking"
-            @update:model-value="localConfig.ChatLLM.extra_config.enable_thinking = $event"
-          />
-        </div>
+    <section class="runtime-section" aria-labelledby="model-services-heading">
+      <h2 id="model-services-heading">模型服务</h2>
+      <div class="model-columns">
+        <section v-for="model in models" :key="model.key" class="model-column">
+          <header>
+            <h3>{{ model.label }}</h3>
+            <p>{{ model.description }}</p>
+          </header>
+          <div class="field-grid">
+            <SimpleInput
+              :id="`${model.key}-api`"
+              v-model="localConfig[model.key].api"
+              class="wide-field"
+              label="API 地址"
+              themed
+              update-on-input
+              placeholder="https://.../v1"
+            />
+            <SimpleInput
+              :id="`${model.key}-name`"
+              v-model="localConfig[model.key].model"
+              label="模型名称"
+              themed
+              update-on-input
+              :placeholder="model.example"
+            />
+            <SimpleInput
+              :id="`${model.key}-key`"
+              v-model="localConfig[model.key].key"
+              label="API Key"
+              themed
+              update-on-input
+              placeholder="输入密钥"
+            />
+            <div class="toggle-row wide-field">
+              <div>
+                <label :for="`${model.key}-thinking`">思考模式</label>
+                <p :id="`${model.key}-thinking-description`">向请求添加 enable_thinking 参数</p>
+              </div>
+              <ToggleSwitch
+                :id="`${model.key}-thinking`"
+                v-model="localConfig[model.key].extra_config.enable_thinking"
+                :described-by="`${model.key}-thinking-description`"
+              />
+            </div>
+          </div>
+        </section>
       </div>
     </section>
 
-    <section v-if="section === 'models'" class="config-section">
-      <div class="section-header">
-        <h3>语音合成</h3>
-      </div>
-      <p class="genie-status">设置将在下次合成时生效。</p>
-      <div v-if="localConfig.TTS.genie" class="section-grid two-column">
-        <div class="field-card">
-          <label class="field-label" for="genie-data-dir">GenieData 目录</label>
-          <input
-            id="genie-data-dir"
-            v-model.trim="localConfig.TTS.genie.data_dir"
-            class="config-input"
-            type="text"
-            placeholder="data/models/GenieData"
-          />
-        </div>
-        <div class="field-card">
-          <label class="field-label" for="genie-roberta">中文 BERT 模型</label>
-          <input
-            id="genie-roberta"
-            v-model.trim="localConfig.TTS.genie.roberta_variant"
-            list="genie-roberta-variants"
-            class="config-input"
-          />
-          <datalist id="genie-roberta-variants">
-            <option value="auto">自动选择（优先 INT8）</option>
-            <option value="fp32-split">FP32 分段</option>
-            <option value="fp32">FP32</option>
-            <option value="fp32-external">FP32 外置权重</option>
-            <option value="fp16">FP16</option>
-            <option value="int8">INT8</option>
-            <option value="int8-split">INT8 分段</option>
-          </datalist>
-        </div>
-        <div v-for="option in genieToggleOptions" :key="option.key" class="field-card">
-          <div class="inline-toggle-item">
-            <label :id="`genie-${option.key}`" class="field-label">{{ option.label }}</label>
-            <ToggleSwitch
-              v-model="localConfig.TTS.genie[option.key]"
-              :aria-labelledby="`genie-${option.key}`"
+    <section class="runtime-section">
+      <header class="runtime-section-header">
+        <h2>语音合成</h2>
+        <p>设置将在下次合成时生效</p>
+      </header>
+      <div v-if="localConfig.TTS.genie" class="runtime-groups">
+        <div class="runtime-group">
+          <h3>模型资源</h3>
+          <div class="field-grid">
+            <SimpleInput
+              id="genie-data-dir"
+              v-model.trim="localConfig.TTS.genie.data_dir"
+              label="GenieData 目录"
+              placeholder="data/models/GenieData"
+              themed
+              update-on-input
+            />
+            <SimpleSelect
+              id="genie-roberta"
+              v-model="robertaSelection"
+              label="中文 BERT 模型"
+              :options="robertaOptions"
+            />
+            <SimpleInput
+              v-if="robertaSelection === customRoberta"
+              id="genie-roberta-custom"
+              v-model.trim="localConfig.TTS.genie.roberta_variant"
+              class="wide-field"
+              label="自定义 INT8 分层"
+              placeholder="int8-layers-0_1"
+              themed
+              update-on-input
             />
           </div>
-          <div class="field-description">{{ option.description }}</div>
         </div>
-        <div v-for="option in genieNumberOptions" :key="option.key" class="field-card">
-          <label class="field-label" :for="`genie-${option.key}`">{{ option.label }}</label>
-          <input
-            :id="`genie-${option.key}`"
-            v-model.number="localConfig.TTS.genie[option.key]"
-            class="config-input"
-            type="number"
-            :min="option.min"
-            step="1"
-          />
+
+        <div class="runtime-group">
+          <h3>推理行为</h3>
+          <div class="field-grid">
+            <div v-for="option in genieToggleOptions" :key="option.key" class="toggle-row">
+              <div>
+                <label :for="`genie-${option.key}`">{{ option.label }}</label>
+                <p :id="`genie-${option.key}-description`">{{ option.description }}</p>
+              </div>
+              <ToggleSwitch
+                :id="`genie-${option.key}`"
+                v-model="localConfig.TTS.genie[option.key]"
+                :described-by="`genie-${option.key}-description`"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div class="runtime-group">
+          <h3>线程与缓存</h3>
+          <div class="field-grid field-grid--numbers">
+            <SimpleInput
+              v-for="option in genieNumberOptions"
+              :id="`genie-${option.key}`"
+              :key="option.key"
+              v-model.number="localConfig.TTS.genie[option.key]"
+              :label="option.label"
+              type="number"
+              :min="option.min"
+              :step="1"
+              themed
+              update-on-input
+            />
+          </div>
         </div>
       </div>
-      <p v-else class="genie-status">当前未配置 Genie‑TTS。</p>
+      <p v-else class="runtime-status">当前未配置 Genie‑TTS。</p>
     </section>
-    <section v-if="section === 'advanced'" class="config-section">
-      <div class="section-header">
-        <h3>世界书</h3>
-      </div>
-      <div class="field-card">
-        <div class="inline-toggle-item">
-          <label id="worldbook-extraction" class="field-label">抽取实体、概念和关系</label>
+
+    <section class="runtime-section">
+      <header class="runtime-section-header">
+        <h2>世界书</h2>
+        <p>管理资料抽取和本地索引</p>
+      </header>
+      <div class="worldbook-body">
+        <div class="toggle-row">
+          <div>
+            <label for="worldbook-extraction">抽取实体、概念和关系</label>
+            <p id="worldbook-extraction-description">
+              启用后会将资料片段发送给配置的通用模型。索引文件位于 data/worldbook。
+            </p>
+          </div>
           <ToggleSwitch
+            id="worldbook-extraction"
             v-model="localConfig.KnowledgeBase.enable_llm_extract"
-            aria-labelledby="worldbook-extraction"
+            described-by="worldbook-extraction-description"
           />
         </div>
-        <div class="field-description">
-          启用后会将资料片段发送给配置的通用模型。索引文件位于 data/worldbook。
+        <div class="maintenance-actions">
+          <RoundedButton :disabled="worldbookBusy" @click="maintainWorldbook(false)">
+            查看索引
+          </RoundedButton>
+          <RoundedButton :disabled="worldbookBusy" @click="maintainWorldbook(true)">
+            重建并检查
+          </RoundedButton>
         </div>
+        <p v-if="worldbookMessage" class="runtime-status" role="status">{{ worldbookMessage }}</p>
       </div>
-      <div class="maintenance-actions">
-        <button
-          class="footer-button secondary"
-          :disabled="worldbookBusy"
-          @click="maintainWorldbook(false)"
-        >
-          查看索引
-        </button>
-        <button
-          class="footer-button secondary"
-          :disabled="worldbookBusy"
-          @click="maintainWorldbook(true)"
-        >
-          重建并检查
-        </button>
-      </div>
-      <p v-if="worldbookMessage" class="genie-status" role="status">{{ worldbookMessage }}</p>
     </section>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
+import RoundedButton from '../RoundedButton.vue'
 import SimpleInput from '../SimpleInput.vue'
+import SimpleSelect from '../SimpleSelect.vue'
 import ToggleSwitch from '../ToggleSwitch.vue'
 import type { GenieConfig, ServerConfig } from '@renderer/types/serverConfig'
 
-defineProps<{ section: 'models' | 'advanced' }>()
 const localConfig = defineModel<ServerConfig>({ required: true })
+
+const models = [
+  {
+    key: 'LLM',
+    label: '通用模型',
+    example: 'qwen3.5-plus',
+    description: '用于资料整理等通用任务'
+  },
+  {
+    key: 'ChatLLM',
+    label: '聊天模型',
+    example: 'qwen-flash-character',
+    description: '用于与助手日常对话'
+  }
+] as const
+
+const customRoberta = 'custom'
+const robertaOptions = [
+  { value: 'auto', label: '自动选择（优先 INT8）' },
+  { value: 'int8', label: 'INT8' },
+  { value: 'int8-split', label: 'INT8 分段' },
+  { value: 'fp16', label: 'FP16' },
+  { value: 'fp32', label: 'FP32' },
+  { value: 'fp32-split', label: 'FP32 分段' },
+  { value: 'fp32-external', label: 'FP32 外置权重' },
+  { value: customRoberta, label: '自定义 INT8 分层' }
+]
+
+const robertaSelection = computed({
+  get() {
+    const variant = localConfig.value.TTS.genie?.roberta_variant
+    return variant && robertaOptions.some((option) => option.value === variant)
+      ? variant
+      : customRoberta
+  },
+  set(choice: string) {
+    const genie = localConfig.value.TTS.genie
+    if (genie) genie.roberta_variant = choice === customRoberta ? '' : choice
+  }
+})
 
 type GenieKeys<T> = {
   [K in keyof GenieConfig]: GenieConfig[K] extends T ? K : never
@@ -241,136 +252,146 @@ async function maintainWorldbook(rebuild: boolean): Promise<void> {
 </script>
 
 <style scoped>
-.runtime-settings {
+.runtime-section {
+  min-width: 0;
+  padding-block: 23px;
+}
+
+.runtime-section + .runtime-section {
+  border-top: 1px solid var(--settings-line);
+}
+
+.runtime-section > h2,
+.runtime-section-header h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.35;
+}
+
+.runtime-section-header {
+  margin-bottom: 16px;
+}
+
+.runtime-section-header p,
+.model-column header p,
+.toggle-row p,
+.runtime-status {
+  margin: 4px 0 0;
+  color: var(--settings-muted);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.model-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-top: 16px;
+}
+
+.model-column {
+  min-width: 0;
+  padding-inline-end: 24px;
+}
+
+.model-column + .model-column {
+  padding-inline: 24px 0;
+  border-inline-start: 1px solid var(--settings-line);
+}
+
+.model-column header {
+  margin-bottom: 14px;
+}
+
+.model-column h3,
+.runtime-group h3 {
+  margin: 0;
+  color: var(--settings-text);
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px 16px;
+}
+
+.field-grid--numbers {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.wide-field {
+  grid-column: 1 / -1;
+}
+
+.runtime-groups {
   display: grid;
   gap: 16px;
 }
 
-.config-section {
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(251, 114, 153, 0.12);
-  border-radius: 20px;
-  padding: 18px;
-  box-shadow: 0 10px 24px rgba(251, 114, 153, 0.05);
+.runtime-group + .runtime-group {
+  padding-top: 15px;
+  border-top: 1px solid var(--settings-line);
 }
 
-.section-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
-}
-
-.section-header h3 {
-  margin: 0;
-  font-size: 18px;
-  color: #333;
-}
-
-.section-grid {
-  display: grid;
-  grid-template-columns: repeat(1, minmax(0, 1fr));
-  gap: 14px;
-}
-
-.section-grid.two-column {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.field-card {
-  background: #fff;
-  border-radius: 16px;
-  padding: 14px;
-  border: 1px solid rgba(0, 0, 0, 0.06);
-}
-
-.field-label {
-  display: block;
-  font-size: 15px;
-  font-weight: 600;
-  color: #4a4a4a;
-  margin-bottom: 6px;
-}
-
-.field-description {
-  color: #8a8a8a;
-  font-size: 12px;
+.runtime-group h3 {
   margin-bottom: 10px;
 }
 
-.config-input {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 8px 10px;
-  border: 1px solid #e6d8df;
-  border-radius: 8px;
-  color: #4a4a4a;
-  background: white;
-  font: inherit;
-}
-
-.genie-status {
-  margin: 14px 0;
-  color: #68636a;
-  font-size: 13px;
-}
-
-.inline-toggle-item {
+.toggle-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
+  min-height: 52px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #f7f6f7;
+}
+
+.toggle-row label {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.worldbook-body {
+  display: grid;
   gap: 12px;
-  color: #4a4a4a;
-  font-size: 14px;
 }
 
 .maintenance-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 12px;
-  margin-top: 12px;
+  gap: 8px;
 }
 
-.footer-button {
-  border: 0;
-  border-radius: 999px;
-  padding: 10px 18px;
-  cursor: pointer;
-  font-size: 14px;
-  transition: all 0.2s ease;
+.runtime-status {
+  margin: 0;
 }
 
-.footer-button.secondary {
-  background: rgba(251, 114, 153, 0.08);
-  color: #fb7299;
-}
-
-.footer-button.secondary:hover:not(:disabled) {
-  background: rgba(251, 114, 153, 0.14);
-}
-
-.footer-button:disabled {
-  opacity: 0.7;
-  cursor: not-allowed;
-  transform: none;
-}
-
-@media (max-width: 900px) {
-  .server-config-dialog {
-    width: min(96vw, 960px);
+@container (max-width: 770px) {
+  .model-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
   }
 
-  .section-grid.two-column {
-    grid-template-columns: 1fr;
+  .model-column,
+  .model-column + .model-column {
+    padding-inline: 0;
+    border-inline-start: 0;
   }
 
-  .maintenance-actions {
-    flex-direction: column-reverse;
+  .model-column + .model-column {
+    padding-top: 16px;
+    border-top: 1px solid var(--settings-line);
   }
+}
 
-  .footer-button {
-    width: 100%;
+@container (max-width: 500px) {
+  .field-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

@@ -269,9 +269,9 @@ main {
 }
 
 .tab-item.active {
-  background-color: #fb7299;
+  background-color: var(--theme-color);
   color: white;
-  box-shadow: 0 3px 15px #fb7299;
+  box-shadow: 0 3px 15px var(--theme-color-shadow);
 }
 
 .tab-item .icon {
@@ -301,9 +301,9 @@ main {
 }
 
 .special-tab.active {
-  background-color: #ff9ab7;
-  border: 2px solid #fb7299a9;
-  box-shadow: 0 0 10px #fb7299;
+  background-color: var(--theme-color-light);
+  border: 2px solid var(--theme-color);
+  box-shadow: 0 0 10px var(--theme-color-shadow);
 }
 
 #assistant-space-button {
