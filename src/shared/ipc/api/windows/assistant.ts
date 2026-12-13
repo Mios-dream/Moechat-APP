@@ -3,7 +3,6 @@
  */
 
 import type { CommonApi } from '../base/common'
-import { ws } from '../base/ws'
 import { SystemApi } from '../base/system'
 import { AssistantApi } from '../base/assistant'
 import { ChatApi } from '../base/chat'
@@ -49,5 +48,4 @@ export interface AssistantWindowApi extends CommonApi, PetInteractionApi {
   assistant: AssistantApi
   chat: ChatApi
   system: SystemApi
-  ws: ws
 }

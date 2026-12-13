@@ -1,5 +1,4 @@
-import type { ChatWebSocketManager } from './useChatWebSocket'
-import type { ToolCallWsMessage } from '@shared/types/ws'
+import type { ChatCommand, ToolCallMessage } from '@shared/types/chatProtocol'
 
 /**
  * 工具执行上下文，工具处理函数可通过它向服务端推送进度。
@@ -39,17 +38,6 @@ type ToolHandler = (
  * 负责维护工具注册表、调度服务端下发的 tool:call 请求、
  * 处理敏感工具确认流程，并将执行结果回传给服务端。
  *
- * 用法:
- *   const toolSystem = new ToolSystem(wsManager)
- *
- *   // 注册工具
- *   toolSystem.register('set_weather_location', async (args, ctx) => {
- *     await window.electronAPI.setWeatherCity(args.city as string)
- *     return { city: args.city, updated: true }
- *   })
- *
- *   // 在 ws.on('tool:call', ...) 中调用
- *   ws.on('tool:call', (msg) => toolSystem.handleToolCall(msg))
  */
 export class ToolSystem {
   /**
@@ -58,7 +46,7 @@ export class ToolSystem {
    */
   private readonly registry = new Map<string, ToolHandler>()
 
-  public constructor(private readonly ws: ChatWebSocketManager) {}
+  public constructor(private readonly send: (command: ChatCommand) => void) {}
 
   /**
    * 注册客户端工具。
@@ -90,7 +78,7 @@ export class ToolSystem {
    *
    * @param msg - 服务端下发的工具调用消息
    */
-  public async handleToolCall(msg: ToolCallWsMessage): Promise<void> {
+  public async handleToolCall(msg: ToolCallMessage): Promise<void> {
     const { call_id, tool_name, arguments: args, sensitivity } = msg
 
     // Step 1: 敏感度检查
@@ -99,7 +87,7 @@ export class ToolSystem {
         msg.confirm_message ?? `确认执行 "${tool_name}"？`,
         sensitivity === 'dangerous'
       )
-      this.ws.send({
+      this.send({
         type: 'tool:confirm',
         call_id,
         confirmed,
@@ -113,7 +101,7 @@ export class ToolSystem {
     // Step 2: 路由到工具处理函数
     const handler = this.registry.get(tool_name)
     if (!handler) {
-      this.ws.send({
+      this.send({
         type: 'tool:result',
         call_id,
         success: false,
@@ -128,7 +116,7 @@ export class ToolSystem {
     const ctx: ToolContext = {
       call_id,
       sendProgress: (status, progress, message) => {
-        this.ws.send({
+        this.send({
           type: 'tool:progress',
           call_id,
           tool_name,
@@ -142,7 +130,7 @@ export class ToolSystem {
     // Step 4: 执行 + 回传结果
     try {
       const result = await handler(args, ctx)
-      this.ws.send({
+      this.send({
         type: 'tool:result',
         call_id,
         success: true,
@@ -150,7 +138,7 @@ export class ToolSystem {
       })
     } catch (error: unknown) {
       const message = error instanceof Error ? error.message : String(error)
-      this.ws.send({
+      this.send({
         type: 'tool:result',
         call_id,
         success: false,

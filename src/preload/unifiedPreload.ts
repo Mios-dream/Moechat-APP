@@ -5,7 +5,9 @@
  * 通过 contextBridge 暴露给渲染进程。
  */
 
-import { contextBridge } from 'electron'
+import type { DesktopRuntimeApi } from '@shared/types/desktopRuntime'
+import { CHANNELS } from '@shared/ipc/channels'
+import { contextBridge, ipcRenderer } from 'electron'
 import { buildMainWindowApi } from './api/main'
 import { buildAssistantWindowApi } from './api/assistant'
 import { buildChatBoxWindowApi } from './api/chatBox'
@@ -42,3 +44,24 @@ const windowType =
   process.argv.find((arg) => arg.startsWith('--window-type='))?.split('=')[1] ?? 'main'
 
 contextBridge.exposeInMainWorld('api', (apiBuilders[windowType] ?? buildMainWindowApi)())
+
+if (['main', 'assistant', 'chatBox', 'assistantSettings'].includes(windowType)) {
+  const runtime: DesktopRuntimeApi = {
+    readConfig: () => ipcRenderer.invoke(CHANNELS.DESKTOP_READ_CONFIG),
+    updateConfig: (changes) => ipcRenderer.invoke(CHANNELS.DESKTOP_UPDATE_CONFIG, changes),
+    completeText: (messages) => ipcRenderer.invoke(CHANNELS.DESKTOP_COMPLETE_TEXT, messages),
+    synthesize: (text) => ipcRenderer.invoke(CHANNELS.DESKTOP_SYNTHESIZE, text),
+    listVoicePresets: () => ipcRenderer.invoke(CHANNELS.DESKTOP_VOICE_PRESETS),
+    readDiary: (query) => ipcRenderer.invoke(CHANNELS.DESKTOP_READ_DIARY, query),
+    inspectWorldbook: (action) => ipcRenderer.invoke(CHANNELS.DESKTOP_WORLDBOOK, action),
+    openVoice: () => ipcRenderer.invoke(CHANNELS.DESKTOP_VOICE_OPEN),
+    closeVoice: () => ipcRenderer.send(CHANNELS.DESKTOP_VOICE_CLOSE),
+    sendVoice: (data) => ipcRenderer.send(CHANNELS.DESKTOP_VOICE_SEND, data),
+    onVoice: (listener) => {
+      const handler: Parameters<typeof ipcRenderer.on>[1] = (_, event) => listener(event)
+      ipcRenderer.on(CHANNELS.DESKTOP_VOICE_EVENT, handler)
+      return () => ipcRenderer.removeListener(CHANNELS.DESKTOP_VOICE_EVENT, handler)
+    }
+  }
+  contextBridge.exposeInMainWorld('moechatRuntime', runtime)
+}

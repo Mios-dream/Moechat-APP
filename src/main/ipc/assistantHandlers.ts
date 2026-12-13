@@ -1,4 +1,4 @@
-﻿import { screen, app, BrowserWindow } from 'electron'
+import { screen, app, BrowserWindow, systemPreferences } from 'electron'
 import { randomUUID } from 'crypto'
 import { CHANNELS } from '@shared/ipc/channels'
 import { registerHandle, registerOn } from '../utils/registerIpcHandler'
@@ -11,8 +11,8 @@ import {
 import { TipsService } from '../services/tipsService'
 import type { TipsMessagePayload } from '../services/tipsService'
 import { chatHistoryStore } from '../services/chatHistoryStore'
-import { WsService } from '../services/wsService'
-import type { ChatMessage } from '@shared/types/chat'
+import { chatSession } from '../services/chat/session'
+import type { ChatCommand } from '@shared/types/chatProtocol'
 import type { ChatInvokeResult } from '@shared/ipc/api/base/chat'
 
 /** 待处理的聊天调用请求，requestId → 回调 */
@@ -22,10 +22,8 @@ const pendingChatInvokes = new Map<
 >()
 import { checkAssistantWindowVisibility } from '../utils/windowVisibility'
 import { startWindowDrag, stopWindowDrag } from '../utils/windowDrag'
-import robot from '@jitsi/robotjs'
 import { uIOhook } from 'uiohook-napi'
 import log from '@main/utils/logger'
-import { AssistantService } from '@main/services/assistant/assistantService'
 
 /** 广播聊天历史变更通知到所有可接收 IPC 的窗口 */
 function broadcastHistoryChanged(): void {
@@ -54,6 +52,15 @@ function cleanupMouseTracking(): void {
 // 初始化 uiohook 监听器
 function initUiohook(): void {
   if (isUiohookStarted) return
+  if (process.platform === 'darwin' && !systemPreferences.isTrustedAccessibilityClient(false))
+    return
+
+  try {
+    uIOhook.start()
+  } catch (error) {
+    log.warn('[Assistant] 无法监听全局鼠标按键', error)
+    return
+  }
 
   // 监听鼠标按下事件
   uIOhook.on('mousedown', () => {
@@ -64,7 +71,6 @@ function initUiohook(): void {
   uIOhook.on('mouseup', () => {
     isMousePressed = false
   })
-  uIOhook.start()
   isUiohookStarted = true
 
   app.on('will-quit', () => {
@@ -78,6 +84,11 @@ function initUiohook(): void {
 }
 
 function setupChatBoxIPC(): void {
+  registerHandle(CHANNELS.CHAT_COMMAND, ({ sender }, command: ChatCommand) => {
+    const type = windowRegistry.getWindowTypeByWebContentsId(sender.id)
+    if (type !== 'main' && type !== 'assistant') throw new Error('窗口无权发起对话')
+    chatSession.dispatch(command, sender)
+  })
   // 切换聊天框窗口置顶状态
   registerHandle(CHANNELS.CHATBOX_TOGGLE_PIN, () => {
     const chatBoxWin = windowRegistry.getWindowByType('chatBox')
@@ -153,20 +164,16 @@ function setupChatBoxIPC(): void {
     const pending = pendingChatInvokes.get(data.requestId)
     if (pending) {
       pendingChatInvokes.delete(data.requestId)
-      if (data.success) {
-        pending.resolve({ success: true, history: data.history, reply: data.reply })
+      if (data.error) {
+        pending.reject(new Error(data.error))
       } else {
-        pending.reject(new Error(data.error || 'Chat invoke failed'))
+        pending.resolve({ success: data.success })
       }
     }
   })
 
   registerOn(CHANNELS.CANCEL_MESSAGE, () => {
     windowRegistry.broadcast(CHANNELS.CHATBOX_CANCEL_MESSAGE_EVENT)
-  })
-
-  registerOn(CHANNELS.WAKEWORD_DETECTED, (_event, data) => {
-    windowRegistry.broadcast(CHANNELS.CHATBOX_WAKEWORD_DETECTED_EVENT, data)
   })
 
   // 获取聊天历史：直接从主进程存储返回
@@ -176,39 +183,9 @@ function setupChatBoxIPC(): void {
     return result.data
   })
 
-  // 追加一条消息到历史
-  registerHandle(CHANNELS.APPEND_MESSAGE, async (_event, message: ChatMessage) => {
-    const currentAssistant = AssistantService.getInstance().getCurrentAssistant()
-    if (!currentAssistant) {
-      console.error('当前没有选中助手，无法追加消息到历史')
-      return { success: false, error: '当前没有选中助手' }
-    }
-    const result = await chatHistoryStore.push(currentAssistant.name, message)
-    if (!result.success) throw new Error(result.error)
-    broadcastHistoryChanged()
-    return result.data
-  })
-
-  // 删除最后一条消息（发送失败回滚）
-  registerHandle(CHANNELS.POP_HISTORY, async () => {
-    const result = await chatHistoryStore.popLast()
-    if (!result.success) throw new Error(result.error)
-    broadcastHistoryChanged()
-    return result.data
-  })
-
-  // 替换全部历史（远端同步后覆盖）
-  registerHandle(CHANNELS.REPLACE_HISTORY, async (_event, messages: ChatMessage[]) => {
-    const result = await chatHistoryStore.replace(undefined, messages)
-    if (!result.success) throw new Error(result.error)
-    broadcastHistoryChanged()
-    return result.data
-  })
-
-  // 清空聊天历史：同步清空本地存储 + 云端记录（通过 WS 通知服务端）
+  // 清空当前助手历史并停止回复
   registerHandle(CHANNELS.CLEAR_HISTORY, async () => {
-    // 发送 WS chat:clear 请求服务端清空云端记录
-    WsService.getInstance().send({ type: 'chat:clear' })
+    chatSession.cancelTurn()
     // 同步清空本地存储
     const result = await chatHistoryStore.clear()
     if (!result.success) throw new Error(result.error)
@@ -219,9 +196,6 @@ function setupChatBoxIPC(): void {
 }
 
 function setupAssistantIPC(): void {
-  // 初始化 uiohook
-  initUiohook()
-
   registerOn(CHANNELS.ASSISTANT_CREATE, () => {
     createWindow(assistantWindowConfig, { showImmediately: true })
   })
@@ -286,7 +260,8 @@ function setupAssistantIPC(): void {
       cleanupMouseTracking()
     }
 
-    const initialPosition = robot.getMousePos()
+    initUiohook()
+    const initialPosition = screen.getCursorScreenPoint()
     lastMouseX = initialPosition.x
     lastMouseY = initialPosition.y
     lastMouseMoveAt = Date.now()
@@ -297,7 +272,7 @@ function setupAssistantIPC(): void {
       if (assistantWin.isDestroyed()) {
         cleanupMouseTracking()
       } else {
-        const mousePos = robot.getMousePos()
+        const mousePos = screen.getCursorScreenPoint()
         const now = Date.now()
         const idleThresholdMs = 5 * 60 * 1000
         const moved = mousePos.x !== lastMouseX || mousePos.y !== lastMouseY

@@ -29,11 +29,6 @@
 <script setup lang="ts">
 import { onUnmounted, ref, watch } from 'vue'
 import { VoicePipelineService } from '../services/VoicePipelineService'
-import { useConfigStore } from '../stores/useConfigStore'
-import { storeToRefs } from 'pinia'
-
-const configStore = useConfigStore()
-const { config } = storeToRefs(configStore)
 
 // 定义组件的props
 const props = defineProps<{
@@ -107,7 +102,7 @@ async function handleVoiceInput(): Promise<void> {
   pendingVoiceText = ''
   inputValue.value = ''
   try {
-    const text = await voicePipeline.transcribeOnce(config.value.baseUrl, 10000, (segment) => {
+    const text = await voicePipeline.transcribeOnce(10000, (segment) => {
       inputValue.value += segment
     })
     if (text) {
@@ -121,14 +116,8 @@ async function handleVoiceInput(): Promise<void> {
   }
 }
 
-// 监听语音唤醒事件
-const removeWakeword = window.api.chat.onWakewordDetected((wakeword) => {
-  isLoading.value = true
-  emit('send', wakeword as string)
-})
-
 onUnmounted(() => {
-  removeWakeword()
+  if (isRecording.value) void voicePipeline.stopCapture()
 })
 </script>
 

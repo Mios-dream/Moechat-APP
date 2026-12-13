@@ -1,4 +1,6 @@
 import { powerMonitor, app } from 'electron'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { CHANNELS } from '@shared/ipc/channels'
 import { registerHandle } from '../utils/registerIpcHandler'
 import { windowRegistry } from '../windows'
@@ -10,6 +12,7 @@ import koffi from 'koffi'
 let setupCompleted = false
 // 电池状态轮询定时器
 let batteryPollingTimer: NodeJS.Timeout | null = null
+const execFileAsync = promisify(execFile)
 // 前台应用监控实例
 const appMonitor = ForegroundAppMonitor.getInstance()
 
@@ -76,14 +79,28 @@ function broadcast(channel: string, payload?: unknown): void {
 }
 
 // 查询电池状态，返回剩余电量百分比和是否正在充电
-function queryBatteryStatus(): BatteryStatus | null {
+async function queryBatteryStatus(): Promise<BatteryStatus | null> {
   // Linux 通过读取 sysfs 电池信息（/sys/class/power_supply/BAT*）实现，
   // 与 Windows 的 kernel32 GetSystemPowerStatus 保持相同的数据契约。
   if (process.platform === 'linux') {
     return queryBatteryStatusLinux()
   }
 
-  // macOS 无跨平台统一接口，暂不提供（保持与之前行为一致返回 null）
+  if (process.platform === 'darwin') {
+    try {
+      const { stdout } = await execFileAsync('/usr/bin/pmset', ['-g', 'batt'], {
+        timeout: 3000,
+        env: { ...process.env, LC_ALL: 'C' }
+      })
+      const match = stdout.match(/InternalBattery[^\n]*?\s(\d{1,3})%/)
+      if (!match) return null
+      const percent = Number(match[1])
+      return percent <= 100 ? { percent, isCharging: !powerMonitor.isOnBatteryPower() } : null
+    } catch {
+      return null
+    }
+  }
+
   if (process.platform !== 'win32') {
     return null
   }
@@ -92,7 +109,7 @@ function queryBatteryStatus(): BatteryStatus | null {
     const kernel32 = koffi.load('kernel32.dll')
 
     // SYSTEM_POWER_STATUS 结构体
-    const SystemPowerStatus = koffi.struct('SystemPowerStatus', {
+    const SystemPowerStatus = koffi.struct({
       ACLineStatus: 'uchar',
       BatteryFlag: 'uchar',
       BatteryLifePercent: 'uchar',
@@ -103,7 +120,7 @@ function queryBatteryStatus(): BatteryStatus | null {
 
     // BOOL GetSystemPowerStatus(LPSYSTEM_POWER_STATUS lpSystemPowerStatus)
     const getSystemPowerStatus = kernel32.func('GetSystemPowerStatus', 'int', [
-      koffi.pointer(SystemPowerStatus)
+      koffi.out(koffi.pointer(SystemPowerStatus))
     ])
 
     const status = {
@@ -133,8 +150,8 @@ function queryBatteryStatus(): BatteryStatus | null {
 }
 
 // 广播当前电池状态给所有渲染进程
-function broadcastBatteryStatus(): void {
-  const battery = queryBatteryStatus()
+async function broadcastBatteryStatus(): Promise<void> {
+  const battery = await queryBatteryStatus()
   if (!battery) {
     return
   }
@@ -172,21 +189,21 @@ function setupSystemEventIPC(): void {
   // 监听电源状态变化
   powerMonitor.on('on-ac', () => {
     broadcast(CHANNELS.ASSISTANT_EVENT_ON_AC, { timestamp: Date.now() })
-    broadcastBatteryStatus()
+    void broadcastBatteryStatus()
   })
 
   powerMonitor.on('on-battery', () => {
     broadcast(CHANNELS.ASSISTANT_EVENT_ON_BATTERY, { timestamp: Date.now() })
-    broadcastBatteryStatus()
+    void broadcastBatteryStatus()
   })
 
   registerHandle(CHANNELS.ASSISTANT_GET_FOREGROUND_APP_USAGE, async () => {
     return await queryForegroundAppUsage()
   })
 
-  broadcastBatteryStatus()
+  void broadcastBatteryStatus()
   batteryPollingTimer = setInterval(() => {
-    broadcastBatteryStatus()
+    void broadcastBatteryStatus()
   }, 60 * 1000)
 
   app.on('will-quit', cleanupEventResources)

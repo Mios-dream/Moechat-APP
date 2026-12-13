@@ -22,10 +22,14 @@ app.use(router)
 const configStore = useConfigStore()
 await configStore.loadConfig()
 configStore.listenForChanges()
+const { ChatManager } = await import('./chat/ChatManager')
+app.onUnmount(
+  ChatManager.getInstance().listenForChatBoxRequests(() => configStore.config.sleepMode)
+)
 
 // 根据onboarding状态决定初始路由
 // 第一次启动：显示 OnboardingView（完整的引导流程）
-// 非第一次启动：走默认路由 / → /startup（等待后端服务启动后进入主界面）
+// 非第一次启动：沿用当前路由，默认进入主界面。
 const onboardingState = await window.api.onboarding.getState()
 if (!onboardingState.completed) {
   await router.replace('/onboarding')

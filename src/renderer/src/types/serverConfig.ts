@@ -32,6 +32,9 @@ export interface ServerConfig {
   TTS: {
     genie?: GenieConfig
   }
+  KnowledgeBase: {
+    enable_llm_extract: boolean
+  }
   WakeWord: {
     enable: boolean
     provider: string
@@ -45,7 +48,6 @@ export interface GenieConfig {
   low_memory_mode: boolean
   roberta_variant: string
   require_bert: boolean
-  gpt_append_kv: boolean
   ort_intra_op_threads: number
   unload_after_inference: boolean
   character_cache_size: number
@@ -89,6 +91,7 @@ export const createDefaultServerConfig = (): ServerConfig => ({
     }
   },
   TTS: {},
+  KnowledgeBase: { enable_llm_extract: false },
   WakeWord: {
     enable: false,
     provider: '',

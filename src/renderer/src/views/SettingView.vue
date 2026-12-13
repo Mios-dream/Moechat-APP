@@ -2,10 +2,20 @@
   <div class="background-container">
     <div class="dashboard-content">
       <h1 class="page-title">设置</h1>
-      <p class="page-title-description"></p>
+      <nav class="settings-tabs" aria-label="设置分类">
+        <button
+          v-for="tab in tabs"
+          :key="tab.id"
+          type="button"
+          :aria-pressed="activeTab === tab.id"
+          @click="selectTab(tab.id)"
+        >
+          {{ tab.label }}
+        </button>
+      </nav>
 
-      <div class="setting-container">
-        <div class="setting-title">全局设置</div>
+      <div v-if="activeTab === 'software'" class="setting-container">
+        <h2 class="setting-title">启动与更新</h2>
         <div class="setting-item">
           <form class="setting-form">
             <div class="title">
@@ -39,18 +49,9 @@
               @update:model-value="(v) => change('silentMode', v)"
             />
           </form>
-          <div class="divider"></div>
-          <form class="setting-form">
-            <div class="title">
-              <label for="debugMode">debug模式</label>
-              <div class="description">打开窗口时会显示控制台</div>
-            </div>
-            <ToggleSwitch
-              :model-value="config.debugMode"
-              @update:model-value="(v) => change('debugMode', v)"
-            />
-          </form>
-          <div class="divider"></div>
+        </div>
+        <h2 class="setting-title">外观</h2>
+        <div class="setting-item">
           <form class="setting-form">
             <div class="title">
               <label for="themeColor">主题色</label>
@@ -74,66 +75,62 @@
             </div>
           </form>
         </div>
+      </div>
 
-        <div class="setting-title">服务设置</div>
-        <div class="setting-item">
-          <form class="setting-form">
-            <div class="title">
-              <label for="kernel-mode">核心运行模式</label>
-              <div class="description">选择本地模式启动内核，或API模式连接远程服务</div>
-            </div>
-            <div class="mode-switcher">
-              <button
-                type="button"
-                class="mode-btn"
-                :class="{ active: config.kernelMode === 'local' }"
-                @click="change('kernelMode', 'local')"
-              >
-                <font-awesome-icon icon="fa-solid fa-microchip" />
-                <span>本地</span>
-              </button>
-              <button
-                type="button"
-                class="mode-btn"
-                :class="{ active: config.kernelMode === 'api' }"
-                @click="change('kernelMode', 'api')"
-              >
-                <font-awesome-icon icon="fa-solid fa-cloud" />
-                <span>远程</span>
-              </button>
-            </div>
-          </form>
-          <div class="divider"></div>
-          <form class="setting-form">
-            <div class="title">
-              <label for="lock-assistant">服务器地址</label>
-              <div class="description">连接到MoeChat的服务器地址</div>
-            </div>
-            <div style="width: 200px; height: 40px">
-              <SimpleInput
-                :model-value="config.baseUrl"
-                :validator="validateServerAddress"
-                validation-error-message="无法连接到服务器"
-                placeholder="http://127.0.0.1:8001"
-                @update:model-value="(v) => change('baseUrl', v as string)"
-                @validated="handleValidation"
+      <div v-else-if="activeTab === 'models' || activeTab === 'advanced'" class="setting-container">
+        <template v-if="activeTab === 'advanced'">
+          <h2 class="setting-title">诊断</h2>
+          <div class="setting-item">
+            <div class="setting-form">
+              <div class="title">
+                <label id="debug-mode-label">调试模式</label>
+                <div class="description">窗口打开时显示开发者工具</div>
+              </div>
+              <ToggleSwitch
+                :model-value="config.debugMode"
+                aria-labelledby="debug-mode-label"
+                @update:model-value="(value) => change('debugMode', value)"
               />
             </div>
-          </form>
-          <div class="divider"></div>
-          <form class="setting-form">
-            <div class="title">
-              <label for="server-config">服务器配置</label>
-              <div class="description">从服务端读取并编辑运行配置</div>
+            <div class="divider"></div>
+            <div class="setting-form">
+              <span>运行日志</span>
+              <RoundedButton @click="openLogs">打开日志目录</RoundedButton>
             </div>
-            <RoundedButton :disabled="isLoadingServerConfig" @click="openServerConfigDialog">
-              {{ isLoadingServerConfig ? '加载中...' : '编辑配置' }}
-            </RoundedButton>
-          </form>
+          </div>
+        </template>
+        <p v-if="isLoadingServerConfig" role="status" class="config-status">正在读取配置…</p>
+        <div v-else-if="configLoadError" class="setting-item">
+          <div class="setting-form">
+            <span role="alert">{{ configLoadError }}</span>
+            <RoundedButton @click="loadRuntimeConfig">重试</RoundedButton>
+          </div>
         </div>
-        <div class="setting-title">关于项目</div>
-        <div class="setting-item" style="margin-bottom: 50px">
-          <form class="setting-form">
+        <template v-else-if="serverConfigDraft">
+          <fieldset class="runtime-fields" :disabled="isSavingServerConfig">
+            <RuntimeSettingsPanel v-model="serverConfigDraft" :section="activeTab" />
+          </fieldset>
+          <div class="runtime-actions">
+            <RoundedButton
+              :disabled="!hasRuntimeChanges || isSavingServerConfig"
+              @click="resetRuntimeConfig"
+            >
+              撤销更改
+            </RoundedButton>
+            <RoundedButton
+              :disabled="!hasRuntimeChanges || isSavingServerConfig"
+              @click="saveRuntimeConfig"
+            >
+              {{ isSavingServerConfig ? '保存中…' : '保存配置' }}
+            </RoundedButton>
+          </div>
+        </template>
+      </div>
+
+      <div v-else class="setting-container">
+        <h2 class="setting-title">关于项目</h2>
+        <div class="setting-item">
+          <div class="setting-form">
             <div class="title">
               <label for="project-info">项目信息</label>
               <div class="description">MoeChat桌面助手客户端</div>
@@ -142,7 +139,7 @@
               <button class="support-button" @click="openProjectHomepage">核心项目</button>
               <button class="support-button" @click="openSupportPage">助手项目</button>
             </div>
-          </form>
+          </div>
           <div class="divider"></div>
           <form class="setting-form">
             <div class="title">
@@ -169,31 +166,29 @@
       @close="showUpdateModal = false"
       @confirm="confirmUpdate"
     />
-
-    <ServerConfigDialog
-      v-model="showServerConfigDialog"
-      :config="serverConfigDraft"
-      :is-saving="isSavingServerConfig"
-      @close="showServerConfigDialog = false"
-      @submit="saveServerConfig"
-    />
   </div>
 </template>
 
 <script setup lang="ts">
 import ToggleSwitch from '../components/ToggleSwitch.vue'
-import SimpleInput from '../components/SimpleInput.vue'
 import UpdateModal from '../components/UpdateDialog.vue'
 import RoundedButton from '../components/RoundedButton.vue'
-import ServerConfigDialog from '../components/main/ServerConfigDialog.vue'
+import RuntimeSettingsPanel from '../components/main/RuntimeSettingsPanel.vue'
 import { useConfigStore } from '../stores/useConfigStore'
 import { NotificationService } from '../services/NotificationService'
 import { changedServerConfig, normalizeServerConfig } from '../types/serverConfig'
 import type { ServerConfig } from '../types/serverConfig'
-import { isAxiosError } from 'axios'
 import { storeToRefs } from 'pinia'
-import { ref, onMounted, onUnmounted } from 'vue'
-import { request } from '@shared/api/request'
+import { computed, ref, onMounted, onUnmounted } from 'vue'
+
+const tabs = [
+  { id: 'software', label: '软件设置' },
+  { id: 'models', label: '模型与推理' },
+  { id: 'advanced', label: '高级设置' },
+  { id: 'about', label: '关于' }
+] as const
+type SettingsTab = (typeof tabs)[number]['id']
+const activeTab = ref<SettingsTab>('software')
 
 const configStore = useConfigStore()
 const { config } = storeToRefs(configStore)
@@ -207,10 +202,17 @@ const releaseNotes = ref('')
 const showDownloadProgress = ref(false)
 const downloadProgress = ref(0)
 const notificationService = NotificationService.getInstance()
-const showServerConfigDialog = ref(false)
 const isLoadingServerConfig = ref(false)
 const isSavingServerConfig = ref(false)
+const configLoadError = ref('')
+const savedRuntimeConfig = ref<ServerConfig | null>(null)
 const serverConfigDraft = ref<ServerConfig | null>(null)
+const runtimeChanges = computed(() =>
+  savedRuntimeConfig.value && serverConfigDraft.value
+    ? changedServerConfig({ ...savedRuntimeConfig.value }, { ...serverConfigDraft.value })
+    : {}
+)
+const hasRuntimeChanges = computed(() => Object.keys(runtimeChanges.value).length > 0)
 
 const colorInputRef = ref<HTMLInputElement | null>(null)
 
@@ -228,61 +230,68 @@ onMounted(async () => {
   currentVersion.value = await window.api.appUpdate.getCurrentVersion()
 })
 
-async function openServerConfigDialog(): Promise<void> {
-  if (!config.value.baseUrl) {
-    notificationService.warning({
-      title: '提示',
-      message: '请先配置服务器地址'
-    })
-    return
+function selectTab(tab: SettingsTab): void {
+  activeTab.value = tab
+  if (
+    (tab === 'models' || tab === 'advanced') &&
+    !serverConfigDraft.value &&
+    !isLoadingServerConfig.value
+  ) {
+    void loadRuntimeConfig()
   }
+}
 
+function resetRuntimeConfig(): void {
+  if (savedRuntimeConfig.value) {
+    serverConfigDraft.value = normalizeServerConfig(savedRuntimeConfig.value)
+  }
+}
+
+async function loadRuntimeConfig(): Promise<void> {
+  configLoadError.value = ''
   isLoadingServerConfig.value = true
   try {
-    const response = await request.get('/api/get_config')
-    serverConfigDraft.value = normalizeServerConfig(response.data)
-    showServerConfigDialog.value = true
+    savedRuntimeConfig.value = normalizeServerConfig(await window.moechatRuntime.readConfig())
+    resetRuntimeConfig()
   } catch (error) {
-    console.error('获取服务器配置失败:', error)
-    notificationService.error({
-      title: '获取失败',
-      message: '无法获取服务器配置，请检查服务器连接'
-    })
+    console.error('获取运行配置失败:', error)
+    configLoadError.value = '无法读取应用运行配置'
   } finally {
     isLoadingServerConfig.value = false
   }
 }
 
-async function saveServerConfig(updatedConfig: ServerConfig): Promise<void> {
-  if (!serverConfigDraft.value) return
-  const changes = changedServerConfig({ ...serverConfigDraft.value }, { ...updatedConfig })
-  if (!Object.keys(changes).length) {
-    showServerConfigDialog.value = false
-    return
-  }
+async function saveRuntimeConfig(): Promise<void> {
+  if (!hasRuntimeChanges.value || isSavingServerConfig.value) return
   isSavingServerConfig.value = true
   try {
-    const response = await request.post('/api/update_config', { data: changes })
-    const result = response.data
-    if (result?.config) {
-      serverConfigDraft.value = normalizeServerConfig(result.config)
+    const result = await window.moechatRuntime.updateConfig(runtimeChanges.value)
+    if (!result.success) {
+      notificationService.error({ title: '保存失败', message: result.error })
+      return
     }
+    savedRuntimeConfig.value = normalizeServerConfig(result.config)
+    resetRuntimeConfig()
 
     notificationService.success({
       title: '保存成功',
-      message: result?.message || '配置更新成功'
+      message: '配置更新成功'
     })
-    showServerConfigDialog.value = false
   } catch (error) {
-    console.error('保存服务器配置失败:', error)
-    const detail = isAxiosError(error) ? error.response?.data?.detail : undefined
+    console.error('保存运行配置失败:', error)
     notificationService.error({
       title: '保存失败',
-      message: typeof detail === 'string' ? detail : '配置更新失败，请稍后重试'
+      message: '配置更新失败，请稍后重试'
     })
   } finally {
     isSavingServerConfig.value = false
   }
+}
+
+async function openLogs(): Promise<void> {
+  const result = await window.api.kernel.openLogDir()
+  if (!result.success)
+    notificationService.error({ title: '无法打开日志目录', message: result.error || '' })
 }
 
 // 打开项目
@@ -352,67 +361,6 @@ const handleAutoStartChange = async (value: boolean): Promise<void> => {
   }
 }
 
-// 网络校验函数
-const validateServerAddress = async (address: string): Promise<boolean> => {
-  if (!address) return true // 空地址不校验
-
-  try {
-    // 简单格式校验 - 支持带协议和不带协议的格式
-    const withoutProtocol = address.replace(/^https?:\/\//i, '')
-    const urlPattern = /^[\w.-]+:\d+$/
-    if (!urlPattern.test(withoutProtocol)) {
-      return false
-    }
-
-    // 实际网络连接测试
-    const controller = new AbortController()
-    const timeoutId = setTimeout(() => controller.abort(), 5000) // 5秒超时
-
-    const normalizedUrl = address.startsWith('http') ? address : `http://${address}`
-    const response = await fetch(`${normalizedUrl}/api/health`, {
-      method: 'GET',
-      signal: controller.signal
-    })
-    const result = await response.json()
-
-    clearTimeout(timeoutId)
-
-    if (result.status === 'ok') {
-      return true
-    } else {
-      return false
-    }
-  } catch (error) {
-    console.error('服务器地址校验失败:', error)
-    return false
-  }
-}
-
-// 处理校验结果
-const handleValidation = (isValid: boolean): void => {
-  if (!isValid) {
-    console.log('服务器地址校验失败')
-    // 可以在这里添加额外的错误处理逻辑
-  }
-}
-
-/**
- * 处理核心运行模式切换
- * 切换到API模式时，自动停止本地后端服务
- */
-async function handleKernelModeChange(mode: 'local' | 'api'): Promise<void> {
-  if (mode === 'api') {
-    // 切换到API模式时，停止本地后端服务
-    try {
-      await window.api.kernel.stopBackend()
-      console.log('已停止本地后端服务')
-    } catch (error) {
-      console.error('停止后端服务失败:', error)
-    }
-  }
-  configStore.updateConfig('kernelMode', mode)
-}
-
 function change<K extends keyof typeof config.value>(
   key: K,
   value: (typeof config.value)[K]
@@ -421,15 +369,62 @@ function change<K extends keyof typeof config.value>(
     handleAutoStartChange(value as boolean)
     return
   }
-  if (key === 'kernelMode') {
-    handleKernelModeChange(value as 'local' | 'api')
-    return
-  }
   configStore.updateConfig(key, value)
 }
 </script>
 
 <style scoped>
+.settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  width: fit-content;
+  padding: 4px;
+  border: 1px solid #e5dce1;
+  border-radius: 14px;
+  background: #fff;
+  margin-bottom: 20px;
+}
+
+.settings-tabs button {
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #514852;
+  padding: 9px 16px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.settings-tabs button:hover,
+.settings-tabs button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--theme-color) 16%, white);
+  color: #312431;
+}
+
+.settings-tabs button[aria-pressed='true'] {
+  font-weight: 650;
+}
+
+.runtime-fields {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+
+.runtime-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.config-status {
+  color: #514852;
+}
+
 .divider {
   width: 100%;
   height: 1px;

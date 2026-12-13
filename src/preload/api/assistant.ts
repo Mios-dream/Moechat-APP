@@ -10,7 +10,6 @@ import { chatApi } from './builders/chatApi'
 import { ipc } from './builders/ipc'
 import { assistantApi } from './builders/assistantApi'
 import { systemApi } from './builders/systemApi'
-import { wsApi } from './builders/wsApi'
 import { petApi } from './builders/petApi'
 import { CHANNELS } from '@shared/ipc/channels'
 import type { AssistantWindowApi } from '@shared/ipc/api'
@@ -60,7 +59,6 @@ export function buildAssistantWindowApi(): AssistantWindowApi {
 
     assistant: assistantApi,
     chat: chatApi,
-    system: systemApi,
-    ws: wsApi
+    system: systemApi
   }
 }

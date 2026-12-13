@@ -1,3 +1,4 @@
+import { pipeline } from 'node:stream/promises'
 import StreamZip from 'node-stream-zip'
 import fs from 'fs'
 import path from 'path'
@@ -112,7 +113,9 @@ export async function extractZipEntries(
     }
 
     const normalizedRelativePath = path.normalize(relativeEntryName)
-    const destinationPath = path.join(targetDir, normalizedRelativePath)
+    const root = path.resolve(targetDir)
+    const destinationPath = path.resolve(root, normalizedRelativePath)
+    if (!destinationPath.startsWith(root + path.sep)) throw new Error('ZIP 条目越过目标目录')
 
     if (entry.isDirectory) {
       fs.mkdirSync(destinationPath, { recursive: true })
@@ -120,7 +123,6 @@ export async function extractZipEntries(
     }
 
     fs.mkdirSync(path.dirname(destinationPath), { recursive: true })
-    const data = await zip.entryData(entry.name)
-    fs.writeFileSync(destinationPath, data)
+    await pipeline(await zip.stream(entry.name), fs.createWriteStream(destinationPath))
   }
 }

@@ -5,28 +5,16 @@ import { useConfigStore } from '../stores/useConfigStore'
 import { normalizeNumber } from '@renderer/utils/MathUtils'
 import type { ChatMessage, ChatHistoryApiResponse } from '@shared/types/chat'
 import { normalizeContent } from './contentNormalizer'
-import {
-  audioBase64ToBlob,
-  ChatPlaybackController,
-  estimateAudioDurationMs
-} from './ChatPlaybackController'
+import { ChatPlaybackController, getSpeechDurationMs } from './ChatPlaybackController'
 import { ChatStreamProcessor } from './ChatStreamProcessor'
-import { request } from '@shared/api/request'
-import { ChatWebSocketManager } from '@renderer/composables/useChatWebSocket'
 import { ToolSystem } from '@renderer/composables/useToolSystem'
 import {
   registerAllWidgetTools,
   ALL_WIDGET_COMPONENT_DEFINITIONS
 } from '@renderer/composables/widgetTools'
-import type {
-  ChatResultMessage,
-  ChatDoneMessage,
-  ErrorMessage,
-  FileAttachment,
-  ToolCallEvent,
-  ToolResultEvent
-} from '@shared/types/ws'
-/** 自动交互事件请求载荷，用于 /api/interaction/message（保留 HTTP 方式）。 */
+import type { ChatCommand, ChatEvent, FileAttachment } from '@shared/types/chatProtocol'
+
+/** 自动交互事件请求载荷。 */
 export interface InteractionEventPayload {
   /** 事件类型，例如 idle、mouse、time、festival 等。 */
   event_type: string
@@ -60,28 +48,16 @@ class ChatManager {
   private readonly messageTips: MessageTips
   /** 负责台词、音频、Live2D 口型和动作播放。 */
   private readonly playbackController: ChatPlaybackController
-  /** 负责 WS 消息处理和 text/audio/motion 句子同步。 */
+  /** 将聊天事件交给播放控制器。 */
   private readonly streamProcessor: ChatStreamProcessor
-  /** Live2D 管理器实例，disabled 时阻止聊天和播放。 */
+  /** Live2D 管理器实例，用于动作和口型播放。 */
   private readonly live2DManager: Live2DManager | null
-  /** WebSocket 连接管理器，负责与后端的双向通信。 */
-  private readonly ws: ChatWebSocketManager
   /** 客户端工具执行系统，管理工具注册表和调度执行。 */
   private readonly toolSystem: ToolSystem
   /** 对话中标志，防止自动交互事件在对话进行中重复触发。 */
   public isChatting: boolean = false
   /** 当前交互事件的图标配置，用于在台词板末尾显示对应图标。 */
   private currentInteractionIcon?: { path: string }
-  /**
-   * 当前轮次的消息类别标记：chat() 置为 'chat'，interactionChat() 置为 'interaction'。
-   * 渲染进程同一时刻只发起一轮对话（交互在 isChatting / 播放中被拦截），
-   * 因此单标志足够；写入历史的所有消息均带上该类别（kind），供前端回合分组。
-   */
-  private currentKind: 'chat' | 'interaction' = 'chat'
-  /** 本轮对话中已记录到聊天历史的工具调用 ID，用于跨消息通道去重，避免同一工具调用被重复记录。 */
-  private recordedToolCallIds = new Set<string>()
-  /** 本轮对话中已记录到聊天历史的工具执行结果 ID，用于跨消息通道去重。 */
-  private recordedToolResultIds = new Set<string>()
   /** 当前聊天请求的 resolve 函数，chat:done 时调用。 */
   private chatDoneResolve: ((value: boolean) => void) | null = null
   /** 当前聊天请求的 reject 函数，chat:error 或中断时调用。 */
@@ -90,7 +66,7 @@ class ChatManager {
   private interactionDoneResolve: ((value: string | null) => void) | null = null
   /** 当前交互请求的 reject 函数，chat:error 或中断时调用。 */
   private interactionDoneReject: ((reason: unknown) => void) | null = null
-  /** 初始化各内部模块，建立 WS 连接并注册消息监听。 */
+  /** 初始化播放和工具，监听主进程聊天事件。 */
   private constructor() {
     this.messageTips = new MessageTips()
     this.live2DManager = Live2DManager.getInstance()
@@ -108,17 +84,12 @@ class ChatManager {
       },
       () => this.handleStreamComplete(),
       (errorData) => {
-        console.error('[Chat] WS 服务端错误:', errorData.error_code, errorData.data)
+        console.error('[Chat]', errorData.error_code, errorData.data)
       }
     )
 
-    this.ws = new ChatWebSocketManager()
-    this.toolSystem = new ToolSystem(this.ws)
-
-    this.setupWsListeners()
-
-    // 建立 WebSocket 连接并注册 IPC 监听器，使渲染进程能接收后端推送的消息
-    this.ws.connect()
+    this.toolSystem = new ToolSystem((command) => this.sendCommand(command))
+    window.api.chat.onEvent((event) => this.handleChatEvent(event))
 
     // 整段回复播放完毕后自动隐藏台词板。
     // 若播放结束时有活跃的工具调用（耗时工具等待中），同步重置累积显示文本，
@@ -128,6 +99,7 @@ class ChatManager {
     })
 
     this.registerClientTools()
+    this.sendCommand({ type: 'tool:definitions', components: ALL_WIDGET_COMPONENT_DEFINITIONS })
 
     const configStore = useConfigStore()
     this.setVolume(normalizeNumber(configStore.config.volume))
@@ -158,21 +130,32 @@ class ChatManager {
 
   /** 获取当前助手的聊天历史（从主进程）。 */
   public async getChatHistory(): Promise<ChatMessage[]> {
-    return window.api.chat.getHistory()
-  }
-
-  /** 从后端拉取当前助手聊天历史，并同步到主进程存储。 */
-  public async fetchChatHistory(): Promise<ChatMessage[]> {
-    const response = await request.get('/api/chat/history')
-    const data = response.data as ChatHistoryApiResponse
-    const messages = normalizeChatHistory(data.data)
-    await window.api.chat.replaceHistory(messages)
-    return messages
+    return normalizeChatHistory(await window.api.chat.getHistory())
   }
 
   /** 清空聊天历史（本地 + 云端）。 */
   public async clearChatHistory(): Promise<void> {
     await window.api.chat.clearHistory()
+  }
+
+  public listenForChatBoxRequests(isSleepMode: () => boolean): () => void {
+    const stopRequests = window.api.chat.onInvokeRequest(
+      async ({ requestId, text, attachments }) => {
+        try {
+          const success = await this.chat(text, isSleepMode(), attachments)
+          window.api.chat.sendInvokeResult({ requestId, success })
+        } catch (error) {
+          window.api.chat.sendInvokeResult({ requestId, success: false, error: String(error) })
+        }
+      }
+    )
+    const stopCancel = window.api.chat.onCancelMessage(() => this.interruptCurrentPlayback())
+    const stopClear = window.api.chat.onClearHistory(() => this.interruptCurrentPlayback())
+    return () => {
+      stopRequests()
+      stopCancel()
+      stopClear()
+    }
   }
 
   /** 获取当前是否处于语音/动作回复播放中。 */
@@ -196,15 +179,7 @@ class ChatManager {
   }
 
   /**
-   * 发送用户聊天消息（WS 协议）。
-   *
-   * 发送流程:
-   *   1. 参数验证和 Live2D 状态检查
-   *   2. 中断当前播放并重置流处理器
-   *   3. 推送用户消息到本地历史
-   *   4. 将附件文件编码为 Base64（通过主进程读取）
-   *   5. 通过 WS 发送 chat:send 消息（含附件）
-   *   6. 返回 Promise，在 chat:done 时 resolve，chat:error 时 reject
+   * 通过 IPC 发送用户聊天消息，并等待主进程完成对话。
    *
    * @param message - 用户输入的消息文本
    * @param isSleepMode - 是否为睡眠模式（受限回复）
@@ -220,12 +195,9 @@ class ChatManager {
       return false
     }
 
-    if (this.live2DManager?.disabled) return false
-
     this.interruptCurrentPlayback()
     this.isChatting = true
     // 标记本轮为普通用户对话，写入历史的助手/工具消息携带该类别
-    this.currentKind = 'chat'
 
     // 清理上一轮未 resolve/reject 的 Promise
     if (this.chatDoneResolve) {
@@ -267,12 +239,6 @@ class ChatManager {
 
     return new Promise<boolean>((resolve, reject) => {
       try {
-        // 同步用户消息到主进程存储（fire-and-forget）
-        const displayContent = message || `发送了 ${attachments?.length ?? 0} 个文件`
-        window.api.chat
-          .appendMessage({ kind: 'user', content: displayContent })
-          .catch((err) => console.error('[Chat] 保存用户消息失败:', err))
-
         // 在 chat:done 时 resolve 当前 Promise，并清理回调引用
         this.chatDoneResolve = (value: boolean) => {
           this.isChatting = false
@@ -285,21 +251,20 @@ class ChatManager {
           this.isChatting = false
           this.chatDoneResolve = null
           this.chatDoneReject = null
-          // 回滚用户消息
-          window.api.chat.popHistory().catch((err) => console.error('[Chat] 回滚历史失败:', err))
           reject(reason)
         }
 
-        this.ws.send({
-          type: 'chat:send',
-          text: displayContent,
-          files,
-          is_sleep_mode: isSleepMode
-        })
+        this.sendCommand(
+          {
+            type: 'chat:send',
+            text: message || `发送了 ${files.length} 个文件`,
+            files,
+            is_sleep_mode: isSleepMode
+          },
+          this.chatDoneReject
+        )
       } catch (error) {
         this.isChatting = false
-        // 回滚用户消息
-        window.api.chat.popHistory().catch((err) => console.error('[Chat] 回滚历史失败:', err))
         this.chatDoneResolve = null
         this.chatDoneReject = null
         reject(error)
@@ -308,12 +273,12 @@ class ChatManager {
   }
 
   /**
-   * 发送自动交互事件消息（WS 协议）。
+   * 请求生成自动交互回复。
    *
    * 发送流程:
    *   1. 状态检查（Live2D、isChatting、isReplying）
    *   2. 中断当前播放并重置流处理器
-   *   3. 通过 WS 发送 interaction:send 消息
+   *   3. 向主进程发送 interaction:send 命令
    *   4. 返回 Promise，在 chat:done 时 resolve 完整回复文本，chat:error 时 reject
    *
    * @param payload - 交互事件载荷
@@ -328,7 +293,6 @@ class ChatManager {
     this.interruptCurrentPlayback()
     this.isChatting = true
     // 标记本轮为自动交互回复，写入历史的助手/工具消息携带该类别
-    this.currentKind = 'interaction'
 
     this.currentInteractionIcon = payload.icon
 
@@ -359,12 +323,18 @@ class ChatManager {
           reject(reason)
         }
 
-        this.ws.send({
-          type: 'interaction:send',
-          event_type: payload.event_type,
-          scene: payload.scene,
-          context: payload.context
-        })
+        this.sendCommand(
+          {
+            type: 'interaction:send',
+            event_type: payload.event_type,
+            scene: payload.scene,
+            context: payload.context,
+            generation_motion: payload.generation_motion,
+            include_history: payload.include_history,
+            history_limit: payload.history_limit
+          },
+          this.interactionDoneReject
+        )
       } catch (error) {
         this.isChatting = false
         this.currentInteractionIcon = undefined
@@ -375,27 +345,22 @@ class ChatManager {
     })
   }
 
-  /** 发送一条仅 TTS 的助手消息，不请求模型生成回复（保留 HTTP 方式）。 */
+  /** 合成并播放给定的助手台词。 */
   public async sendMessage(message: string): Promise<void> {
     if (this.live2DManager?.disabled) return
     this.interruptCurrentPlayback()
     try {
-      const response = await request.post('/api/gptsovits', { msg: message })
+      const wav = await window.moechatRuntime.synthesize(message)
 
-      const result = response.data
-      const ttsMessage = typeof result.message === 'string' ? result.message : ''
-      const ttsFile = typeof result.file === 'string' ? result.file : ''
-
-      if (ttsFile) {
-        const audioBlob = audioBase64ToBlob(ttsFile, 'audio/wav')
+      if (wav) {
         this.playbackController.enqueue({
-          message: ttsMessage,
-          audioBlob,
-          audioDurationMs: await estimateAudioDurationMs(audioBlob),
+          message,
+          audioBlob: new Blob([wav], { type: 'audio/wav' }),
+          audioDurationMs: getSpeechDurationMs(wav),
           appendToDisplayText: true
         })
       } else {
-        this.messageTips.showMessage(ttsMessage)
+        this.messageTips.showMessage(message)
       }
     } catch (error) {
       if ((error as Error).name !== 'AbortError') {
@@ -407,8 +372,7 @@ class ChatManager {
   /**
    * 中断当前播放和请求。
    *
-   * - 仅在存在活跃聊天/交互请求时才发送 WS chat:cancel 消息通知服务端
-   * - 中断 HTTP 请求（如果有）
+   * - 向主进程取消当前窗口的聊天请求
    * - 清理本地播放队列和台词板
    * - 拒绝当前 chat() / interactionChat() Promise
    */
@@ -418,11 +382,7 @@ class ChatManager {
     this.playbackController.resetDisplayText()
     this.currentInteractionIcon = undefined
 
-    // 本轮结束，清理工具调用/结果的去重记录，避免残留导致后续轮次的工具调用被误跳过
-    this.recordedToolCallIds.clear()
-    this.recordedToolResultIds.clear()
-
-    this.ws.send({ type: 'chat:cancel' })
+    this.sendCommand({ type: 'chat:cancel' })
 
     // 拒绝当前聊天 Promise
     if (this.chatDoneReject) {
@@ -444,171 +404,38 @@ class ChatManager {
     return this.playbackController.getVolume()
   }
 
-  /**
-   * 注册 WebSocket 消息监听器。
-   */
-  private setupWsListeners(): void {
-    // ---- 聊天结果消息（统一格式，替代 chat:text / chat:audio / chat:motion） ----
-    // 守卫：仅当前实例发起过聊天（isChatting === true）时才处理，
-    // 防止主进程单条 WS 连接广播到多个窗口时，非活跃 ChatManager 重复处理并保存回复。
-    this.ws.on('chat:result', (msg: ChatResultMessage) => {
-      if (!this.isChatting) return
+  private sendCommand(command: ChatCommand, onError?: (error: unknown) => void): void {
+    void window.api.chat.sendCommand(command).catch((error) => {
+      if (onError === this.chatDoneReject || onError === this.interactionDoneReject)
+        onError?.(error)
+      else console.warn('[Chat] IPC 命令失败:', command.type, error)
+    })
+  }
 
-      // 工具执行结果：保存 role: tool 消息到聊天历史
-      if (msg.role === 'tool' && msg.tool_call_id) {
-        this.recordToolResult(msg.tool_call_id, msg.content ?? '')
-        return
-      }
-
-      // 工具调用：保存工具调用消息到聊天历史，并登记 ID 供去重
-      if (msg.tool_calls && msg.tool_calls.length > 0) {
-        // 过滤掉已在其他通道（流式 tool_call / tool:call）记录过的调用，避免同一工具调用重复成组
-        const newCalls = msg.tool_calls.filter((tc) => !this.recordedToolCallIds.has(tc.id))
-        newCalls.forEach((tc) => this.recordedToolCallIds.add(tc.id))
-        if (newCalls.length > 0) {
-          window.api.chat
-            .appendMessage({
-              kind: 'tool_call',
-              tool_calls: newCalls
-            })
-            .catch((err) => console.error('[Chat] 保存工具调用消息失败:', err))
+  private handleChatEvent(event: ChatEvent): void {
+    if (!this.isChatting) return
+    switch (event.type) {
+      case 'chat:result':
+        if (event.role === 'assistant' && (event.content !== null || event.extras)) {
+          this.streamProcessor.feed(event)
         }
-      }
-
-      // 文本回复：按句子保存为独立的历史消息，供聊天记录按句展示、与工具调用记录穿插。
-      // 不再依赖 chat:done 时拼接整轮文本（done 仅作为聊天完成标记）。
-      if (msg.content !== null && msg.content.trim() !== '') {
-        window.api.chat
-          .appendMessage({
-            kind: this.currentKind,
-            content: msg.content
-          })
-          .catch((err) => console.error('[Chat] 保存助手消息失败:', err))
-      }
-
-      // 文本 + 可选 extras（音频/动作）：交给流处理器解析播放段
-      if (msg.content !== null || msg.extras) {
-        this.streamProcessor.feed(msg)
-      }
-    })
-
-    this.ws.on('chat:done', (msg: ChatDoneMessage) => {
-      if (!this.isChatting) return
-      this.streamProcessor.feed(msg)
-      this.resolveChatDonePromise(msg.full_text)
-    })
-
-    this.ws.on('error', (msg: ErrorMessage) => {
-      if (!this.isChatting && !this.chatDoneReject && !this.interactionDoneReject) return
-      this.streamProcessor.feed(msg)
-
-      if (this.chatDoneReject) {
-        this.chatDoneReject(new Error(msg.data))
-      }
-      if (this.interactionDoneReject) {
-        this.interactionDoneReject(new Error(msg.data))
-      }
-    })
-
-    // ---- LLM 工具调用事件（聊天框上显示当前正在调用的工具） ----
-    this.ws.on('tool_call', (msg: ToolCallEvent) => {
-      if (!this.isChatting) return
-      console.log('[ToolCall]', msg.tool_name, msg.arguments)
-      // 以助手消息形式记录（含合成 tool_calls），使聊天记录能将工具调用与其结果聚合为工具组展示
-      this.recordToolCall(msg.call_id, msg.tool_name, msg.arguments)
-    })
-
-    this.ws.on('tool_result', (msg: ToolResultEvent) => {
-      if (!this.isChatting) return
-      console.log('[ToolResult]', msg.tool_name, msg.success, `${msg.duration_ms}ms`)
-
-      this.recordToolResult(msg.tool_call_id, msg.result)
-    })
-
-    // ---- WS 工具协议 ----
-    this.ws.on('tool:call', (msg) => {
-      if (!this.isChatting) return
-      // 以助手消息形式记录（含合成 tool_calls），使聊天记录能将工具调用与其结果聚合为工具组展示
-      this.recordToolCall(msg.call_id, msg.tool_name, JSON.stringify(msg.arguments))
-      void this.toolSystem.handleToolCall(msg)
-    })
-
-    this.ws.on('tool:cancel', (msg) => {
-      console.log('[ToolCancel]', msg.call_id, msg.reason)
-    })
-
-    this.ws.on('tool:async_result', (msg) => {
-      console.log('[ToolAsyncResult]', msg.call_id, msg.result)
-      this.recordToolResult(msg.call_id, msg.result)
-    })
-
-    // ---- 客户端工具协商 ----
-    this.ws.on('tool:query', () => {
-      console.log(
-        '[ToolQuery] 服务端请求客户端工具列表，上报组件:',
-        ALL_WIDGET_COMPONENT_DEFINITIONS.length,
-        '个'
-      )
-      this.ws.send({
-        type: 'tool:definitions',
-        components: ALL_WIDGET_COMPONENT_DEFINITIONS
-      })
-    })
-
-    // ---- 断连处理 ----
-    this.ws.onDisconnect(() => {
-      this.interruptCurrentPlayback()
-    })
-  }
-
-  /**
-   * 以助手消息形式记录一次工具调用（合成 OpenAI tool_calls 结构）。
-   *
-   * 聊天记录聚合逻辑（ChatBoxView 的 displayItems）以「含 tool_calls 的助手消息」
-   * 为锚点，将后续同 call_id 的工具结果聚合为工具组展示。
-   * 流式 tool_call / tool:call 事件与 chat:result 通道可能重复推送同一工具调用，
-   * 通过 recordedToolCallIds 去重，避免生成重复的工具组。
-   *
-   * @param callId - 工具调用唯一 ID
-   * @param toolName - 工具名称
-   * @param args - 工具调用参数（JSON 字符串）
-   */
-  private recordToolCall(callId: string, toolName: string, args: string): void {
-    if (this.recordedToolCallIds.has(callId)) return
-    this.recordedToolCallIds.add(callId)
-    window.api.chat
-      .appendMessage({
-        kind: 'tool_call',
-        tool_calls: [
-          {
-            id: callId,
-            type: 'function',
-            function: { name: toolName, arguments: args }
-          }
-        ]
-      })
-      .catch((err) => console.error('[Chat] 保存工具调用消息失败:', err))
-  }
-
-  /**
-   * 以工具消息形式记录一次工具执行结果，供聊天记录聚合到对应的工具调用组。
-   *
-   * 多个通道（chat:result role='tool'、tool_result、tool:async_result）可能重复
-   * 推送同一 call_id 的结果，通过 recordedToolResultIds 去重。
-   *
-   * @param callId - 工具调用 ID，需与 recordToolCall 记录的工具调用对应
-   * @param result - 工具执行结果文本
-   */
-  private recordToolResult(callId: string, result: string): void {
-    if (this.recordedToolResultIds.has(callId)) return
-    this.recordedToolResultIds.add(callId)
-    window.api.chat
-      .appendMessage({
-        kind: 'tool_result',
-        content: result,
-        tool_call_id: callId
-      })
-      .catch((err) => console.error('[Chat] 保存工具结果失败:', err))
+        break
+      case 'chat:done':
+        this.streamProcessor.feed(event)
+        this.resolveChatDonePromise(event.full_text)
+        break
+      case 'error':
+        this.streamProcessor.feed(event)
+        this.chatDoneReject?.(new Error(event.data))
+        this.interactionDoneReject?.(new Error(event.data))
+        break
+      case 'tool:call':
+        void this.toolSystem.handleToolCall(event)
+        break
+      case 'tool:cancel':
+        console.log('[ToolCancel]', event.call_id, event.reason)
+        break
+    }
   }
 
   /**

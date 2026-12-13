@@ -330,7 +330,7 @@
                   <input
                     ref="refAudioInput"
                     type="file"
-                    accept="audio/*,.wav,.mp3,.flac,.ogg,.m4a"
+                    accept=".wav,.flac,.ogg,.aif,.aiff"
                     style="display: none"
                     @change="handleRefAudioSelect"
                   />
@@ -500,7 +500,7 @@
 
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { request } from '@shared/api/request'
+import type { VoicePreset } from '@shared/types/desktopRuntime'
 import BlurModal from '../BlurModal.vue'
 import ToggleSwitch from '../ToggleSwitch.vue'
 import type { AssistantAssets, AssistantInfo } from '@renderer/services/assistantManager'
@@ -584,24 +584,8 @@ const live2dModelInfo = ref({
   progress: 0
 })
 
-// 预设资源列表接口
-interface PresetResource {
-  name: string
-  type: string
-  description: string
-  files: {
-    genieModelDir?: string
-    refAudio: string
-  }
-  config: {
-    textLang: string
-    promptText: string
-    promptLang: string
-  }
-}
-
 // 预设资源列表
-const presets = ref<PresetResource[]>([])
+const presets = ref<VoicePreset[]>([])
 const selectedPresetName = ref('')
 
 /**
@@ -1583,10 +1567,7 @@ const handleCancel = (): void => {
 // 获取预设资源列表
 const fetchPresets = async (): Promise<void> => {
   try {
-    const response = await request.get('/api/resources/presets')
-    const data = response.data as { data: PresetResource[] }
-    // 当前只支持 gsv 类型
-    presets.value = (data.data || []).filter((p) => p.type === 'gsv')
+    presets.value = (await window.moechatRuntime.listVoicePresets()).filter((p) => p.type === 'gsv')
   } catch (error) {
     console.error('获取预设资源列表失败:', error)
     presets.value = []

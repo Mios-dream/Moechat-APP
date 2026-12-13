@@ -1,10 +1,8 @@
 import { CHANNELS } from '@shared/ipc/channels'
 import { registerHandle } from '../utils/registerIpcHandler'
-import fs from 'fs'
-import path from 'path'
 import { AssistantService } from '../services/assistant/assistantService'
 import { AssistantAssets } from '@shared/types/assistantTypes'
-import { resolveAppDataDir } from '../utils/pathResolve'
+import { readAssistantExpressions } from '../services/assistant/assistantExpressions'
 
 /**
  * 设置助手服务IPC
@@ -228,43 +226,7 @@ export function setupAssistantServerIPC(): void {
 
       const assets = assistantService.getAssistantAssets(assistant.name)
       const modelPath = assets?.live2d?.modelPath
-      if (!modelPath) return new Map()
-
-      const absoluteDir = path.join(resolveAppDataDir(), modelPath)
-      if (!fs.existsSync(absoluteDir)) return new Map()
-
-      const results = new Map<
-        string,
-        { parameters: { Id: string; Value: number; Blend: string }[] }
-      >()
-
-      const walkDir = (dir: string): void => {
-        let entries: fs.Dirent[]
-        try {
-          entries = fs.readdirSync(dir, { withFileTypes: true })
-        } catch {
-          return
-        }
-        for (const entry of entries) {
-          const full = path.join(dir, entry.name)
-          if (entry.isDirectory()) {
-            walkDir(full)
-          } else if (entry.name.endsWith('.exp3.json')) {
-            const name = entry.name.replace(/\.exp3\.json$/, '')
-            try {
-              const content = JSON.parse(fs.readFileSync(full, 'utf8'))
-              if (Array.isArray(content?.Parameters) && content.Parameters.length > 0) {
-                results.set(name, { parameters: content.Parameters })
-              }
-            } catch {
-              // 读取失败不影响扫描结果
-            }
-          }
-        }
-      }
-
-      walkDir(absoluteDir)
-      return results
+      return readAssistantExpressions(modelPath)
     } catch {
       return new Map()
     }

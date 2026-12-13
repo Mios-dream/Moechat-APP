@@ -114,17 +114,17 @@ https://github.com/user-attachments/assets/3878b0fc-fefb-49b6-b987-5f663cce9b48
 
 ### 📦 环境要求
 
-| 软件     | 版本            | 说明                                                                                                     |
-| -------- | --------------- | -------------------------------------------------------------------------------------------------------- |
-| Node.js  | ≥ 22.19.0       | JavaScript 运行环境                                                                                      |
-| npm/yarn | 最新            | 包管理工具                                                                                               |
-| 操作系统 | Windows / Linux | Windows 在本机构建；Linux 版需在 Linux 或 WSL2 环境构建（原生模块与 AppImage/deb 工具链仅在 Linux 可用） |
+| 软件     | 版本                    | 说明                                                                                         |
+| -------- | ----------------------- | -------------------------------------------------------------------------------------------- |
+| Node.js  | ≥ 22.19.0               | JavaScript 运行环境                                                                          |
+| npm/yarn | 最新                    | 包管理工具                                                                                   |
+| 操作系统 | Windows / Linux / macOS | 各平台使用对应环境安装原生依赖和构建。Linux 可在 WSL2 构建，macOS 打包目标为 Apple Silicon。 |
 
 ### 💻 安装与运行
 
 #### 对于普通用户
 
-> 推荐使用完整整合包
+> Windows 离线安装时，将安装器与同版本的 x64.nsis.7z 放到同一目录，再运行安装器。
 >
 > MoeChat
 > 链接: https://pan.baidu.com/s/5h_xqAGOZWkn4Y5dMSXk4Vg
@@ -146,9 +146,19 @@ https://github.com/user-attachments/assets/3878b0fc-fefb-49b6-b987-5f663cce9b48
 
 3. **开发模式启动**
 
-   ```bash
+   ```powershell
    npm run dev
    ```
+
+   默认配置由客户端提供。首次引导可填写模型 API，之后通过 **设置 → 模型与推理** 修改模型供应方和本地语音推理设置。开发模式把数据保存到项目根目录的 `appData`，Windows 安装版优先使用 `moechat.exe` 同级的 `appData`。目录不可写时回退到系统用户数据目录。
+   开发与打包共用 `resources/runtime`。把本地模型放在 `data/models`，共享音色放在 `data/resources`，动作库放在 `data/motion.db`，内置助手模板放在 `data/agents`。这些路径均相对于 `resources/runtime`。首次启动会在 `appData` 初始化可编辑的助手资料。
+   世界书从 `data/worldbook/raw` 读取 Markdown 和文本文件。应用以 SQLite 保存向量索引，可在模型配置中启用大模型抽取，生成 `data/worldbook/wiki/generated.md`，集中查看实体、概念和待核对的关系。
+   Genie-TTS 在按需启动的 Electron Worker 中通过 ONNX Runtime 执行。中文、英文和日语使用 Node 模块及 Open JTalk 的 Rust/WASM 实现进行音素转换。语音识别、VAD 与唤醒使用 Electron 的按需辅助进程，以隔离 Sherpa-ONNX 和 ONNX Runtime 的原生库。
+   音色可用资源仓库的 scripts/convert-genie-voice.py 在独立 Python 环境中离线转换。脚本把原始权重导出为桌面 ONNX 格式，同时生成 CPU 图使用的外置权重。应用也支持使用 `voice.onnx.json` 指明部署用的图文件。原地 KV 缓存由解码图决定。参考音频支持 WAV、FLAC、Ogg Vorbis 和 AIFF。
+
+   桌面语音识别使用 sherpa-onnx 的 Node 绑定，直接读取资源目录中的 Zipformer ASR、关键词模型及 `silero_vad.onnx`。Genie-TTS 默认自动选择模型格式，优先使用 INT8。
+
+   如需从源模型生成资源文件，在模型资源仓库离线执行 `build-asset-bundle.ps1 -OutputDir <客户端路径>/resources/runtime -Agent <助手名>`。Windows 默认使用 INT8 RoBERTa。可用 `python scripts/convert-genie-roberta.py <FP32 分段模型目录> data/models/GenieData/roberta-int8` 转换，或给导出脚本传入 `-GenieInt8Model <INT8 目录>` 使用已有权重。
 
    应用将在编译完成后自动启动
 
@@ -158,34 +168,17 @@ https://github.com/user-attachments/assets/3878b0fc-fefb-49b6-b987-5f663cce9b48
    # 通用编译（typecheck + electron-vite build）
    npm run build
 
-   # ── Windows ─────────────────────────────────────────────
-   # 构建包含 lite 内核资产包的 Windows 安装包
-   .\scripts\build-all.ps1 -KernelSource D:\python\MoeChat\dist
-
-   # 单独打包（需要先执行 prepare-kernel-assets.ps1）
+   # Windows NSIS
    npm run build:win
 
-   # ── Linux ──────────────────────────────────────────────
-   # 需在 Linux（或 WSL2）执行：原生模块（node-pty/robotjs/uiohook 等）按平台编译，
-   # AppImage/deb 工具链也仅在 Linux 可用
-   pwsh ./scripts/build-all-linux.ps1 -KernelSource D:\python\MoeChat\dist
-
-   # 单独打包（需要先执行 prepare-kernel-assets.ps1）
+   # Linux AppImage 和 deb，在 Linux 或 WSL2 执行
    npm run build:linux
+
+   # Apple Silicon macOS DMG
+   npm run build:mac
    ```
 
-   应用仅构建一个安装包：后端源码、必要运行数据、助手资源和小型 KWS 模型来自 lite 资产包；wheels 与大模型首次运行在线安装。Windows 为 NSIS 安装包，Linux 为 AppImage + deb。
-
-   资产包命名（由后端 `build-asset-bundle.ps1` 产出，
-   `scripts/prepare-kernel-assets.ps1` 按平台挑选拷贝到 `resources/kernel-assets`）：
-   - Windows：`moechat-assets-v{ver}-win-lite.zip`
-   - Linux：`moechat-assets-v{ver}-linux-lite.zip`
-   - 资产包同时包含必要运行数据：`data/resources`、motion 数据库、助手数据和 KWS 模型。
-
-   Linux 构建前置要求：
-   - 后端需产出 Linux 资产包：`build-asset-bundle.ps1 -Platform linux`（在 Windows 上亦可执行，仅下载 manylinux 轮子）
-   - 准备 Linux 版 uv：`scripts\build-python-runtime.ps1 -Platform linux`
-   - 目标发行版需与内嵌 Python 和核心依赖的 Linux wheel 兼容
+   安装程序将模型、共享音色和动作库放入应用的 `resources/runtime`。Electron 启动后直接读取其中的文件。中英文 OCR 模型随应用提供，按需加载。
 
 ## 📂 项目结构
 

@@ -2,14 +2,14 @@
  * 聊天历史存储（主进程）
  *
  * 作为聊天历史的单一权威数据源，所有窗口通过 IPC 读写此处。
- * 按助手名称分别维护，支持裁剪、回滚、远端同步。
+ * 按助手名称分别维护，支持裁剪和清空。
  * 所有操作都会验证助手是否存在，若未指定助手名称则自动使用当前助手。
  */
 
-import type { ChatMessage, ChatHistoryApiResponse, StoreResult } from '@shared/types/chat'
+import type { ChatMessage, StoreResult } from '@shared/types/chat'
 import { AssistantService } from './assistant/assistantService'
 
-// 本地缓存上限：与后端 HistoryManager.MAX_RECORDS(100) 对齐，避免双源裁剪差异造成漂移
+// UI 记录与供模型使用的摘要共享同一份对话数据。
 const MAX_HISTORY_LENGTH = 100
 
 /** 裁剪聊天历史至最大长度 */
@@ -20,6 +20,42 @@ function trimChatHistory(messages: ChatMessage[], maxLength: number): ChatMessag
 class ChatHistoryStore {
   /** 按助手名称维护的聊天历史 */
   private historyMap: Map<string, ChatMessage[]> = new Map()
+  private summaries = new Map<string, { content: string; through: ChatMessage }>()
+
+  async summarize(
+    name: string,
+    history: readonly ChatMessage[],
+    limit: number,
+    compact: (text: string) => Promise<string | null>,
+    signal: AbortSignal
+  ): Promise<string | undefined> {
+    const previous = this.summaries.get(name)
+    const end = history.length - Math.max(1, limit)
+    const start = previous ? history.indexOf(previous.through) + 1 : 0
+    if (start >= end) return previous?.content
+    const lines = history.slice(start, end).flatMap(({ kind, content }) => {
+      if (kind !== 'user' && kind !== 'chat' && kind !== 'interaction') return []
+      const text =
+        typeof content === 'string'
+          ? content
+          : (content ?? []).flatMap((part) => (part.type === 'text' ? [part.text] : [])).join('\n')
+      return text ? [`${kind === 'user' ? '用户' : '助手'}：${text}`] : []
+    })
+    if (!lines.length) return previous?.content
+    const input = [previous?.content, lines.join('\n').slice(-16_000)].filter(Boolean).join('\n\n')
+    const summary = (await compact(input))?.trim()
+    signal.throwIfAborted()
+    const through = history[end - 1]
+    if (summary && this.historyMap.get(name)?.includes(through)) {
+      this.summaries.set(name, { content: summary, through })
+      return summary
+    }
+    return previous?.content
+  }
+
+  getSummary(name: string): string | undefined {
+    return this.summaries.get(name)?.content
+  }
 
   /**
    * 解析并验证助手名称。
@@ -68,52 +104,12 @@ class ChatHistoryStore {
     }
   }
 
-  /** 删除指定助手最后一条消息（发送失败回滚） */
-  public async popLast(assistantName?: string): Promise<StoreResult> {
-    try {
-      const name = await this.resolveAssistant(assistantName)
-      const history = this.getHistory(name)
-      if (history.length > 0) history.pop()
-      return { success: true, data: [...this.getHistory(name)] }
-    } catch (e) {
-      return { success: false, error: (e as Error).message }
-    }
-  }
-
-  /** 使用后端 API 返回值同步 */
-  public async syncFromApi(
-    assistantName: string | undefined,
-    result: ChatHistoryApiResponse
-  ): Promise<StoreResult> {
-    try {
-      const resolved = await this.resolveAssistant(assistantName || result.assistant)
-      const history = Array.isArray(result.data) ? result.data : []
-      this.setHistory(resolved, trimChatHistory(history, MAX_HISTORY_LENGTH))
-      return { success: true, data: history }
-    } catch (e) {
-      return { success: false, error: (e as Error).message }
-    }
-  }
-
-  /** 替换指定助手的全部历史（用于远端同步后覆盖） */
-  public async replace(
-    assistantName: string | undefined,
-    messages: ChatMessage[]
-  ): Promise<StoreResult> {
-    try {
-      const name = await this.resolveAssistant(assistantName)
-      this.setHistory(name, trimChatHistory(messages, MAX_HISTORY_LENGTH))
-      return { success: true, data: messages }
-    } catch (e) {
-      return { success: false, error: (e as Error).message }
-    }
-  }
-
   /** 清空指定助手的历史 */
   public async clear(assistantName?: string): Promise<StoreResult> {
     try {
       const name = await this.resolveAssistant(assistantName)
       this.historyMap.delete(name)
+      this.summaries.delete(name)
       return { success: true, data: [] }
     } catch (e) {
       return { success: false, error: (e as Error).message }

@@ -1,16 +1,16 @@
 /**
  * electron-builder 构建配置
  *
- * 仅构建一个应用包：内置当前平台的 moechat-assets-*-{win|linux}-lite.zip。
- * 资产包包含内核源码、必要运行数据和助手资源；依赖与大模型由首次运行在线安装。
+ * 直接将 resources/runtime 下的模型和助手资源加入安装目录。
  *
  * 平台支持：
- * - Windows：NSIS 安装包。
+ * - Windows：NSIS 安装器和配套的应用包。
  * - Linux  ：AppImage / deb 安装包。
+ * - macOS  ：Apple Silicon DMG。
  *
  * 一键构建：
- *   scripts/build-all.ps1 -KernelSource <后端dist目录>        # 默认仅 Windows 安装版
- *   scripts/build-all-linux.ps1 -KernelSource <后端dist目录>  # 默认仅 Linux 安装版
+ *   scripts/build-all.ps1        # Windows 安装版
+ *   scripts/build-all-linux.ps1  # Linux 安装版
  *
  * 配套 npm scripts：
  *   npm run build:win                # Windows：NSIS 安装包
@@ -24,42 +24,15 @@
  * （electron-builder.ts）从而遮蔽 node_modules 中的真实包；app-builder-lib 无此冲突。
  */
 
-import { existsSync, readdirSync } from 'node:fs'
+import { statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Configuration } from 'app-builder-lib'
+import { requiredRuntimeAssets } from './src/shared/runtimeAssets'
 
 /** 当前配置文件所在目录（即项目根目录） */
 const projectRoot = dirname(fileURLToPath(import.meta.url))
-/**
- * 校验构建前置条件：resources/kernel-assets 中必须存在当前平台的 lite 内核资产包。
- */
-function assertAssetsReady(platformTag: 'win' | 'linux'): void {
-  const assetsDir = join(projectRoot, 'resources', 'kernel-assets')
-  if (!existsSync(assetsDir)) return
-  const fileNames = readdirSync(assetsDir)
-
-  // 必须存在内核源码资产包。
-  const hasAssets = fileNames.some(
-    (name) => name.startsWith('moechat-assets-') && name.endsWith('.zip')
-  )
-  if (!hasAssets) {
-    throw new Error(
-      'resources/kernel-assets 缺少内核源码资产包(moechat-assets-*.zip)。请先执行：\n' +
-        '  .\\scripts\\prepare-kernel-assets.ps1 -KernelSource <后端dist目录>'
-    )
-  }
-
-  const hasPlatformAssets = fileNames.some(
-    (name) => name.startsWith('moechat-assets-') && name.endsWith(`-${platformTag}-lite.zip`)
-  )
-  if (!hasPlatformAssets) {
-    throw new Error(
-      `resources/kernel-assets 缺少 ${platformTag} lite 内核资产包(moechat-assets-*-${platformTag}-lite.zip)。请先执行：\n` +
-        '  .\\scripts\\prepare-kernel-assets.ps1 -KernelSource <后端dist目录>'
-    )
-  }
-}
+const runtimeResources = join(projectRoot, 'resources', 'runtime')
 
 /**
  * electron-builder 配置工厂（函数式导出，electron-builder 自动探测并调用）。
@@ -67,12 +40,15 @@ function assertAssetsReady(platformTag: 'win' | 'linux'): void {
  */
 export default function electronBuilderConfig(): Configuration {
   // 当前构建所在平台：决定产物格式（win/linux 产物目标不同）。
-  // 原生模块（node-pty/robotjs/uiohook/koffi）按平台编译，故跨平台打包需在目标平台执行，
+  // 原生模块按平台安装，打包在目标平台执行。
   // 此处以构建机平台为准即可覆盖主流程（Windows 在 win 上构建、Linux 在 linux 上构建）。
   const isLinuxBuild = process.platform === 'linux'
 
-  // 构建前置校验：资源包须与目标平台匹配。
-  assertAssetsReady(isLinuxBuild ? 'linux' : 'win')
+  for (const [, , file] of requiredRuntimeAssets) {
+    if (!statSync(join(runtimeResources, file), { throwIfNoEntry: false })?.isFile()) {
+      throw new Error('缺少打包资源 resources/runtime/' + file)
+    }
+  }
 
   /** 公共配置 */
   const base: Configuration = {
@@ -83,26 +59,24 @@ export default function electronBuilderConfig(): Configuration {
       output: 'dist'
     },
     files: [
-      '!**/.vscode/*',
-      '!src/*',
-      '!electron.vite.config.{js,ts,mjs,cjs}',
-      '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,dev-app-update.yml,CHANGELOG.md,README.md}',
-      '!{.env,.env.*,.npmrc,pnpm-lock.yaml}',
-      '!{tsconfig.json,tsconfig.node.json,tsconfig.web.json}',
-      // 以下目录仅作为 extraResources 分发，禁止重复打进 app.asar（避免体积翻倍）
-      '!resources/kernel-assets/*',
-      '!resources/python-runtime/*',
-      '!pv',
-      // 始终排除历史构建产物，避免被误打进 app.asar。
-      '!dist/**'
+      'out/**/*',
+      'resources/icon/*.{ico,png}',
+      '!**/node_modules/onnxruntime-node/bin/napi-v6/!(' + process.platform + ')/**',
+      '!**/node_modules/onnxruntime-node/bin/**/{DirectML,dxcompiler,dxil}.dll',
+      '!**/node_modules/@tesseract.js-data/*/4.0.0/**',
+      '!**/node_modules/tesseract.js-core/tesseract-core{,-simd,-relaxedsimd}.{js,wasm,wasm.js}'
     ],
-    asarUnpack: ['resources/**'],
+    asarUnpack: [
+      'resources/**',
+      '**/node_modules/sherpa-onnx-*/**',
+      '**/node_modules/onnxruntime-node/bin/**',
+      '**/node_modules/tesseract.js*/**'
+    ],
     extraResources: [
-      { from: 'resources/python-runtime', to: 'python-runtime', filter: ['**/*'] },
       {
-        from: 'resources/kernel-assets',
-        to: 'kernel-assets',
-        filter: ['**/*']
+        from: runtimeResources,
+        to: 'runtime',
+        filter: ['data/models/**', 'data/resources/**', 'data/agents/**', 'data/motion.db']
       }
     ],
     win: {
@@ -114,6 +88,7 @@ export default function electronBuilderConfig(): Configuration {
       ]
     },
     mac: {
+      target: [{ target: 'dmg', arch: ['arm64'] }],
       entitlementsInherit: 'build/entitlements.mac.plist',
       extendInfo: [
         { NSCameraUsageDescription: "Application requests access to the device's camera." },
@@ -142,6 +117,7 @@ export default function electronBuilderConfig(): Configuration {
       // Linux 产物名显式带 linux 标识，避免与 Windows 同名产物混淆
       artifactName: '${name}-${version}-linux.${ext}'
     },
+    deb: { compression: 'gz' },
     npmRebuild: false,
     publish: {
       provider: 'generic',
@@ -164,13 +140,10 @@ export default function electronBuilderConfig(): Configuration {
     : {
         // Windows：NSIS 安装包
         ...base,
-        win: { ...base.win, target: ['nsis'] },
-        nsis: {
+        win: { ...base.win, target: ['nsis-web'] },
+        nsisWeb: {
           oneClick: false,
           allowToChangeInstallationDirectory: true,
-          // 自定义 NSIS 脚本：升级/卸载时保留 exe 同级 appData/（模型数据），
-          // 安装和升级时保留同级 appData 目录。
-          include: 'build/nsis/preserve-app-data.nsh',
           artifactName: '${name}-${version}-setup.${ext}',
           shortcutName: '${productName}',
           uninstallDisplayName: '${productName}',

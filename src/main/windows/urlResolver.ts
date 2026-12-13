@@ -14,13 +14,13 @@ import { fileURLToPath, pathToFileURL } from 'url'
 import type { WindowConfig, QueryParams } from './types'
 
 /** 开发环境 Vite 开发服务器地址 */
-const DEV_SERVER_URL = 'http://localhost:5173'
+const DEV_SERVER_URL = process.env.ELECTRON_RENDERER_URL
 
 /**
  * 是否为开发环境
  */
 function isDevelopment(): boolean {
-  return !app.isPackaged
+  return !app.isPackaged && Boolean(DEV_SERVER_URL)
 }
 
 /**
@@ -72,14 +72,14 @@ function buildHashRoute(route?: string, query?: QueryParams): string {
 
 /**
  * 解析开发环境 URL
- * 格式：http://localhost:5173/{htmlFile}?{query}#{route}
+ * 格式：{开发服务器}/{htmlFile}?{query}#{route}
  *
  * @param config 窗口配置
  * @param query 动态查询参数
  * @returns 完整的开发环境 URL
  */
 function resolveDevUrl(config: WindowConfig, query?: QueryParams): string {
-  const base = `${DEV_SERVER_URL}/${config.htmlFile}`
+  const base = new URL(config.htmlFile, DEV_SERVER_URL).href
   const mergedQuery = { ...config.defaultQuery, ...query }
   const queryString = buildQueryString(mergedQuery)
   const hashRoute = config.route ? `#${config.route}` : ''
@@ -175,7 +175,7 @@ export function getPreloadPath(preloadName: string): string {
  * 构建用于 window.open 的子窗口 URL。
  *
  * 与 loadFile/loadURL 不同，window.open 需要一个完整的可加载 URL：
- * - 开发环境：http://localhost:5173/{htmlFile}?{query}
+ * - 开发环境：{开发服务器}/{htmlFile}?{query}
  * - 生产环境：file://{绝对路径}/{htmlFile}?{query}
  *
  * 使用场景：小组件宿主窗口通过 window.open 打开同源子窗口，
@@ -190,7 +190,7 @@ export function resolveWindowOpenUrl(htmlFile: string, query?: QueryParams): str
   const suffix = queryString ? `?${queryString}` : ''
 
   if (isDevelopment()) {
-    return `${DEV_SERVER_URL}/${htmlFile}${suffix}`
+    return new URL(`${htmlFile}${suffix}`, DEV_SERVER_URL).href
   }
 
   const fileUrl = pathToFileURL(getProductionPath(htmlFile)).href

@@ -108,7 +108,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch, onUnmounted, nextTick } from 'vue'
-import type { DiaryRecord } from '@renderer/services/DiarySystem'
+import type { DiaryRecord } from '@shared/types/desktopRuntime'
 
 const coverAvatar = new URL('@renderer/assets/images/助手Q版.png', import.meta.url).href
 

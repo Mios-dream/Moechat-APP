@@ -10,7 +10,13 @@
     <!-- 主视觉区域 -->
     <div class="core-sanctuary">
       <!-- 光环 -->
-      <div class="halo-ring" :class="{ active: isOperating, dormant: isServiceDown }">
+      <div
+        class="halo-ring"
+        :class="{
+          active: coreStateClass === 'core-evolving',
+          dormant: coreStateClass === 'core-dormant'
+        }"
+      >
         <div class="halo-inner"></div>
         <div class="halo-outer"></div>
       </div>
@@ -107,71 +113,10 @@
         <div class="whisper-line status" :class="statusClass">
           {{ statusText }}
         </div>
-        <div
-          v-if="kernelMode === 'local' && kernelState.currentVersion"
-          class="whisper-line version"
-        >
+        <div v-if="kernelState.currentVersion" class="whisper-line version">
           v{{ kernelState.currentVersion }}
         </div>
-        <div v-if="kernelMode === 'api' && apiOnline !== null" class="whisper-line version">
-          {{ apiOnline ? '远程连接正常' : '远程连接失败' }}
-        </div>
       </div>
-    </div>
-
-    <!-- 悬浮操作按钮 -->
-    <div class="floating-actions" :class="{ visible: showSidePanels }">
-      <button
-        v-if="kernelMode === 'api'"
-        class="float-btn orbit-btn"
-        :disabled="isCheckingApi"
-        title="检查API状态"
-        @click="checkApiHealth"
-      >
-        <span class="orbit-ring"></span>
-        <font-awesome-icon icon="fa-solid fa-satellite" :class="{ 'fa-spin': isCheckingApi }" />
-      </button>
-
-      <button
-        v-if="kernelMode === 'local' && isServiceDown && !isServiceStarting"
-        class="float-btn start-btn"
-        :disabled="isStartingBackend"
-        title="启动核心"
-        @click="handleStartBackend"
-      >
-        <span class="start-pulse"></span>
-        <font-awesome-icon icon="fa-solid fa-play" />
-      </button>
-
-      <button
-        v-if="kernelMode === 'local' && backendService.running && !isServiceStarting"
-        class="float-btn restart-btn"
-        :disabled="isRestartingBackend"
-        title="重启核心"
-        @click="handleRestartBackend"
-      >
-        <span class="restart-ring"></span>
-        <font-awesome-icon icon="fa-solid fa-rotate-right" />
-      </button>
-
-      <button
-        v-if="kernelMode === 'local' && isServiceStarting"
-        class="float-btn starting-btn"
-        disabled
-        title="进行中..."
-      >
-        <font-awesome-icon icon="fa-solid fa-spinner" class="fa-spin" />
-      </button>
-
-      <button
-        v-if="kernelMode === 'local' && isServiceDown && !isServiceStarting"
-        class="float-btn sync-btn"
-        :disabled="isSyncingDeps"
-        title="同步共鸣依赖"
-        @click="handleSyncDeps"
-      >
-        <font-awesome-icon icon="fa-solid fa-download" :class="{ 'fa-bounce': isSyncingDeps }" />
-      </button>
     </div>
 
     <!-- 左侧面板 - 环境检查 -->
@@ -226,13 +171,10 @@
       <div v-if="showSidePanels" class="side-panel panel-right">
         <div class="panel-header">
           <font-awesome-icon icon="fa-solid fa-scroll" class="panel-header-icon" />
-          <span>内核日志</span>
+          <span>应用日志</span>
           <button class="panel-header-action" title="打开日志目录" @click="openLogDir">
             <font-awesome-icon icon="fa-solid fa-folder-open" />
           </button>
-        </div>
-        <div class="panel-body panel-body-terminal">
-          <KernelLogTerminal :visible="showSidePanels" />
         </div>
       </div>
     </Transition>
@@ -240,12 +182,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useUIStore } from '../stores/useUIStore'
-import { useConfigStore } from '../stores/useConfigStore'
 import { NotificationService } from '../services/NotificationService'
 import type { KernelUpdateState, EnvironmentCheckResult } from '@shared/types/kernel'
-import KernelLogTerminal from '../components/KernelLogTerminal.vue'
 import { backgroundController } from '../services/background/backgroundController'
 
 /** 通知服务实例 */
@@ -260,11 +200,6 @@ const onboardingDays = ref(0)
 
 // ─── 运行模式切换 ──────────────────────────────────────
 /** 从配置store读取运行模式 */
-const configStore = useConfigStore()
-const kernelMode = computed(() => configStore.config.kernelMode)
-const apiOnline = ref<boolean | null>(null)
-const isCheckingApi = ref(false)
-let apiHealthCheckTimer: ReturnType<typeof setInterval> | null = null
 
 // 打开日志目录
 async function openLogDir(): Promise<void> {
@@ -280,67 +215,6 @@ function toggleSidePanels(): void {
   uiStore.isHomePanelOpen = showSidePanels.value
 }
 
-// 后端服务状态
-const backendService = ref({
-  running: false,
-  pid: -1
-})
-// 后端服务健康状态：null=未知，true=健康，false=不健康
-const backendHealthy = ref<boolean | null>(null)
-// 是否正在启动后端服务
-const isStartingBackend = ref(false)
-// 是否正在重启后端服务
-const isRestartingBackend = ref(false)
-// 是否正在同步依赖
-const isSyncingDeps = ref(false)
-
-// 监听后端服务状态变化的取消函数
-let unsubServiceState: (() => void) | null = null
-
-let healthCheckTimer: ReturnType<typeof setInterval> | null = null
-
-// 服务是否正在运行
-const isServiceDown = computed(() => {
-  return !backendService.value.running
-})
-
-const isServiceStarting = computed(() => {
-  return isStartingBackend.value || isRestartingBackend.value || isSyncingDeps.value
-})
-
-/**
- * 后端服务已启动但尚未通过健康检查（数据加载中）
- * 包含两种情况：
- * - backendHealthy === null：健康检查尚未运行（进程刚启动，或 setTimeout 等待中）
- * - backendHealthy === false：健康检查超时 / 失败，但进程仍在运行
- * 此状态用于填补 handleRestartBackend/handleStartBackend 的 finally 块
- * 到 checkBackendStatus 完成健康检查之间的空白期，防止核心过早显示"宁静中"
- */
-const isBackendLoading = computed(() => {
-  return backendService.value.running && backendHealthy.value !== true
-})
-
-const serviceStatusText = computed(() => {
-  // API模式下的状态文字
-  if (kernelMode.value === 'api') {
-    if (isCheckingApi.value) return '检查API中...'
-    if (apiOnline.value === true) return '成功链接远程核心'
-    if (apiOnline.value === false) return '链接远程核心失败'
-    return '未知状态'
-  }
-
-  // 本地模式下的状态文字
-  if (isSyncingDeps.value) return '共鸣同步中...'
-  if (isStartingBackend.value) return '苏醒中...'
-  if (isRestartingBackend.value) return '重启中...'
-  if (isServiceDown.value) return '沉眠中'
-  if (backendHealthy.value === true) return '共鸣中'
-  if (backendHealthy.value === false && backendService.value.running) return '苏醒中...'
-  // 健康状态未知但进程已运行（如刚重启/启动后尚未完成健康检查）
-  if (backendHealthy.value === null && backendService.value.running) return '苏醒中...'
-  return '更新中断'
-})
-
 // ─── 内核状态 ──────────────────────────────────────
 
 const kernelState = ref<KernelUpdateState>({
@@ -353,140 +227,27 @@ const kernelState = ref<KernelUpdateState>({
 
 let unsubKernelState: (() => void) | null = null
 
-const isOperating = computed(() => {
-  const s = kernelState.value.operationStatus
-  return s !== 'idle' && s !== 'done'
-})
-
-/**
- * 核心视觉状态类名
- * 优先级：error > 启动中/加载中 > 更新中 > 休眠 > 完成 > 可更新 > 宁静
- * isBackendLoading 填补了 API 调用返回后到健康检查完成之间的状态空白
- */
 const coreStateClass = computed(() => {
-  // API模式下的核心状态
-  if (kernelMode.value === 'api') {
-    if (isCheckingApi.value) return 'core-evolving'
-    if (apiOnline.value === true) return 'core-peace'
-    if (apiOnline.value === false) return 'core-dormant'
-    return 'core-dormant'
-  }
-
-  // 本地模式下的核心状态
-  const s = kernelState.value.operationStatus
-  if (s === 'error') return 'core-error'
-  if (isServiceStarting.value) return 'core-evolving'
-  if (isBackendLoading.value) return 'core-evolving'
-  if (isOperating.value) return 'core-evolving'
-  if (isServiceDown.value) return 'core-dormant'
-  // 完成状态保持宁静状态样式
-  return 'core-peace'
+  if (kernelState.value.operationStatus === 'error') return 'core-error'
+  if (kernelState.value.operationStatus === 'installing') return 'core-evolving'
+  return kernelState.value.currentVersion ? 'core-peace' : 'core-dormant'
 })
 
-/**
- * 双翼展开规则：
- * - 仅在用户点击核心 且 核心正常（peace）时展开
- * - 休眠、错误、演进中等状态即使点击也不展开
- * - 未点击时始终收缩
- */
-const shouldWingsSpread = computed(() => {
-  if (!showSidePanels.value) return false
-  const cls = coreStateClass.value
-  return cls === 'core-peace'
-})
-
-const statusText = computed(() => {
-  // API模式下的状态文字
-  if (kernelMode.value === 'api') {
-    if (isCheckingApi.value) return '检查API中...'
-    if (apiOnline.value === true) return '远程模式'
-    if (apiOnline.value === false) return '链接失败'
-    return '未知'
-  }
-
-  // 本地模式下的状态文字
-  if (isServiceStarting.value) return serviceStatusText.value
-  // 后端进程已运行但健康检查尚未通过（数据加载中）
-  if (isBackendLoading.value) return '苏醒中...'
-  const s = kernelState.value.operationStatus
-  if (isOperating.value) {
-    const map: Record<string, string> = {
-      idle: '运行中...',
-      installing: '安装中',
-      settingUpEnv: '共鸣中',
-      done: '完成',
-      error: '错误！'
-    }
-    return map[s] || kernelState.value.statusText || '运行中...'
-  }
-  if (isServiceDown.value) return '沉眠中'
-  const map: Record<string, string> = {
-    idle: '宁静中',
-    done: '宁静中',
-    error: '错误！'
-  }
-  return map[s] || kernelState.value.statusText || '宁静中'
-})
-
-const statusClass = computed(() => {
-  // API模式下的状态样式
-  if (kernelMode.value === 'api') {
-    if (isCheckingApi.value) return 'status-evolving'
-    if (apiOnline.value === true) return 'status-peace'
-    if (apiOnline.value === false) return 'status-dormant'
-    return 'status-dormant'
-  }
-
-  // 本地模式下的状态样式
-  if (isServiceStarting.value) return 'status-evolving'
-  if (isBackendLoading.value) return 'status-evolving'
-  if (isOperating.value) {
-    const s = kernelState.value.operationStatus
-    if (s === 'error') return 'status-error'
-    return 'status-evolving'
-  }
-  if (isServiceDown.value) return 'status-dormant'
-  const s = kernelState.value.operationStatus
-  if (s === 'error') return 'status-error'
-  return 'status-peace'
-})
-
-const heartColorPrimary = computed(() => {
-  // API模式下的颜色
-  if (kernelMode.value === 'api') {
-    if (isCheckingApi.value) return '#c8a0e0'
-    if (apiOnline.value === true) return '#fb7299'
-    if (apiOnline.value === false) return '#c8bdd8'
-    return '#c8bdd8'
-  }
-
-  // 本地模式下的颜色
-  const s = kernelState.value.operationStatus
-  if (s === 'error') return '#f0a0a8'
-  if (isServiceStarting.value || isBackendLoading.value || isOperating.value) return '#c8a0e0'
-  if (isServiceDown.value) return '#c8bdd8'
-  // 完成状态使用默认颜色
-  return '#fb7299'
-})
-
-const heartColorSecondary = computed(() => {
-  // API模式下的颜色
-  if (kernelMode.value === 'api') {
-    if (isCheckingApi.value) return '#e0c8f5'
-    if (apiOnline.value === true) return '#fca5b9'
-    if (apiOnline.value === false) return '#e0d8f0'
-    return '#e0d8f0'
-  }
-
-  // 本地模式下的颜色
-  const s = kernelState.value.operationStatus
-  if (s === 'error') return '#fad0d5'
-  if (isServiceStarting.value || isBackendLoading.value || isOperating.value) return '#e0c8f5'
-  if (isServiceDown.value) return '#e0d8f0'
-  // 完成状态使用默认颜色
-  return '#fca5b9'
-})
-
+const shouldWingsSpread = computed(
+  () => showSidePanels.value && coreStateClass.value === 'core-peace'
+)
+const statusText = computed(
+  () =>
+    kernelState.value.statusText ||
+    (kernelState.value.currentVersion ? '宁静中' : '正在准备应用资源')
+)
+const statusClass = computed(() => coreStateClass.value.replace('core-', 'status-'))
+const heartColorPrimary = computed(() =>
+  coreStateClass.value === 'core-error' ? '#f0a0a8' : '#fb7299'
+)
+const heartColorSecondary = computed(() =>
+  coreStateClass.value === 'core-error' ? '#fad0d5' : '#fca5b9'
+)
 // ─── 环境检测 ──────────────────────────────────────
 
 const envCheckResult = ref<EnvironmentCheckResult | null>(null)
@@ -506,155 +267,6 @@ async function handleCheckEnv(): Promise<void> {
     console.error('环境检测异常:', (e as Error).message)
   } finally {
     isCheckingEnv.value = false
-  }
-}
-
-// ─── API模式检查 ──────────────────────────────────────
-
-/**
- * 检查API是否在线
- * 在API模式下定期调用，确认远程服务可用性
- */
-async function checkApiHealth(): Promise<void> {
-  if (kernelMode.value !== 'api') return
-
-  isCheckingApi.value = true
-  try {
-    const result = await window.api.kernel.checkApiHealth()
-    apiOnline.value = result.healthy
-  } catch {
-    apiOnline.value = false
-  } finally {
-    isCheckingApi.value = false
-  }
-}
-
-/**
- * 启动API健康检查定时器
- * 每30秒检查一次API是否在线
- */
-function startApiHealthPolling(): void {
-  stopApiHealthPolling()
-  apiHealthCheckTimer = setInterval(checkApiHealth, 30000)
-}
-
-/**
- * 停止API健康检查定时器
- */
-function stopApiHealthPolling(): void {
-  if (apiHealthCheckTimer) {
-    clearInterval(apiHealthCheckTimer)
-    apiHealthCheckTimer = null
-  }
-}
-
-/**
- * 监听模式变化，自动切换服务
- */
-watch(kernelMode, async (newMode) => {
-  if (newMode === 'api') {
-    // 切换到API模式：停止本地内核轮询，启动API检查
-    stopHealthPolling()
-    if (backendService.value.running) {
-      await window.api.kernel.stopBackend()
-    }
-    backendService.value = { running: false, pid: -1 }
-    backendHealthy.value = null
-    await checkApiHealth()
-    startApiHealthPolling()
-  } else {
-    // 切换到本地模式：停止API检查，启动本地内核
-    stopApiHealthPolling()
-    apiOnline.value = null
-    await checkBackendStatus()
-    startHealthPolling()
-  }
-})
-
-// ─── 后端服务管理 ──────────────────────────────────────
-
-async function checkBackendStatus(): Promise<void> {
-  try {
-    const status = await window.api.kernel.getBackendStatus()
-    backendService.value = { running: status.running, pid: status.pid }
-    if (status.running) {
-      const health = await window.api.kernel.checkBackendHealth()
-      backendHealthy.value = health.healthy
-    } else {
-      backendHealthy.value = null
-    }
-  } catch (e) {
-    console.error('检查后端服务状态异常:', (e as Error).message)
-  }
-}
-
-function startHealthPolling(): void {
-  healthCheckTimer = setInterval(checkBackendStatus, 8000)
-}
-
-function stopHealthPolling(): void {
-  if (healthCheckTimer) {
-    clearInterval(healthCheckTimer)
-    healthCheckTimer = null
-  }
-}
-
-async function handleStartBackend(): Promise<void> {
-  isStartingBackend.value = true
-  try {
-    // 先同步依赖
-    isSyncingDeps.value = true
-    const envResult = await window.api.kernel.setupEnvironment()
-    isSyncingDeps.value = false
-
-    if (!envResult.success) {
-      console.warn('依赖同步部分失败，继续启动:', envResult.error)
-    }
-
-    const result = await window.api.kernel.startBackend()
-    if (!result.success) {
-      console.error('启动后端服务失败:', result.error)
-    }
-  } catch (e) {
-    console.error('启动后端服务异常:', (e as Error).message)
-  } finally {
-    isStartingBackend.value = false
-    isSyncingDeps.value = false
-    // 稍等后检查状态
-    setTimeout(() => {
-      void checkBackendStatus()
-    }, 2000)
-  }
-}
-
-async function handleRestartBackend(): Promise<void> {
-  isRestartingBackend.value = true
-  try {
-    const result = await window.api.kernel.restartBackend()
-    if (!result.success) {
-      console.error('重启后端服务失败:', result.error)
-    }
-  } catch (e) {
-    console.error('重启后端服务异常:', (e as Error).message)
-  } finally {
-    isRestartingBackend.value = false
-    setTimeout(() => {
-      void checkBackendStatus()
-    }, 3000)
-  }
-}
-
-async function handleSyncDeps(): Promise<void> {
-  isSyncingDeps.value = true
-  try {
-    const result = await window.api.kernel.setupEnvironment()
-    if (!result.success) {
-      console.error('依赖同步失败:', result.error)
-    }
-  } catch (e) {
-    console.error('依赖同步异常:', (e as Error).message)
-  } finally {
-    isSyncingDeps.value = false
   }
 }
 
@@ -684,56 +296,29 @@ onMounted(async () => {
       // 安装中
       if (newStatus === 'installing' && oldStatus !== 'installing') {
         notificationService.info({
-          title: '内核更新',
+          title: '应用资源',
           message: '正在安装内核...',
-          key: 'kernel-update'
-        })
-      }
-      // 环境配置中
-      else if (newStatus === 'settingUpEnv' && oldStatus !== 'settingUpEnv') {
-        notificationService.info({
-          title: '内核更新',
-          message: '正在配置运行环境...',
           key: 'kernel-update'
         })
       }
       // 更新完成
       else if (newStatus === 'done' && oldStatus !== 'done' && oldStatus !== 'idle') {
         notificationService.success({
-          title: '内核更新',
-          message: state.statusText || '内核更新完成！',
+          title: '应用资源',
+          message: state.statusText || '应用资源完成！',
           key: 'kernel-update'
         })
       }
       // 更新出错
       else if (newStatus === 'error' && oldStatus !== 'error') {
         notificationService.error({
-          title: '内核更新',
-          message: state.error || state.statusText || '内核更新失败',
+          title: '应用资源',
+          message: state.error || state.statusText || '应用资源失败',
           key: 'kernel-update'
         })
       }
     }
   })
-
-  // 监听后端服务状态实时变化
-  unsubServiceState = window.api.kernel.onServiceState((state) => {
-    backendService.value = { running: state.running, pid: state.pid }
-    if (!state.running) {
-      backendHealthy.value = null
-    }
-  })
-
-  // 根据模式初始化
-  if (kernelMode.value === 'local') {
-    // 本地模式：自动检查后端服务状态
-    await checkBackendStatus()
-    startHealthPolling()
-  } else {
-    // API模式：检查API健康状态
-    await checkApiHealth()
-    startApiHealthPolling()
-  }
 
   handleCheckEnv()
 
@@ -760,9 +345,6 @@ onUnmounted(() => {
   // 清除模糊滤镜
   uiStore.isHomePanelOpen = false
   unsubKernelState?.()
-  unsubServiceState?.()
-  stopHealthPolling()
-  stopApiHealthPolling()
   // 重置状态
   lastOperationStatus.value = 'idle'
 })

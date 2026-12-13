@@ -15,9 +15,7 @@ export const RENDER_FPS_OPTIONS: readonly RenderFps[] = [30, 60, 120]
  */
 export interface AppSettings {
   // 基础Url配置
-  baseUrl: string
   // 内核启动模式：'local' = 本地模式，'api' = API模式
-  kernelMode: 'local' | 'api'
   // 是否开机自启
   autoStartOnBoot: boolean
   // 是否自动更新

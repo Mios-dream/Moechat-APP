@@ -37,6 +37,7 @@ import { eventChannels } from './events'
 import { dispatchChannels } from './dispatch'
 import { tipsChannels } from './tips'
 import { chatChannels } from './chat'
+import { desktopRuntimeChannels } from './desktopRuntime'
 
 /** 完整通道定义（含方向元数据） */
 export const CHANNEL_DEFS = {
@@ -49,7 +50,8 @@ export const CHANNEL_DEFS = {
   ...eventChannels,
   ...dispatchChannels,
   ...tipsChannels,
-  ...chatChannels
+  ...chatChannels,
+  ...desktopRuntimeChannels
 } as const
 
 /** 扁平化的「常量名 → 通道字符串」映射（与既有调用兼容） */

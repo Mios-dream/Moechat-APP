@@ -275,7 +275,6 @@ import ChatBox from '../components/ChatBox.vue'
 import ChatTurnItem from '../components/ChatTurnItem.vue'
 import DiaryNotebookModal from '../components/main/DiaryNotebookModal.vue'
 import { InteractionSystem } from '@renderer/core/interaction/InteractionSystem'
-import { DiarySystem } from '@renderer/services/DiarySystem'
 import { VoicePipelineService } from '../services/VoicePipelineService'
 import type { ChatMessage, ChatMessageKind, ContentPart, ToolCall } from '@shared/types/chat'
 import { normalizeContent } from '../chat/contentNormalizer'
@@ -358,12 +357,10 @@ const isCapturingShortcut = ref(false)
 const live2DManager = Live2DManager.getInstance()
 const chatService = ChatManager.getInstance()
 // 聊天框 IPC 事件监听清理函数数组
-let removeChatBoxListeners: () => void
 // 助手数据更新事件监听清理函数
 let removeDataUpdated: () => void = () => {}
 // 助手资源下载进度事件监听清理函数
 let removeDownloadProgress: () => void = () => {}
-const diarySystem = new DiarySystem()
 const assistantManager = AssistantManager.getInstance()
 // 获取交互系统实例
 const interactionSystem = InteractionSystem.getInstance()
@@ -535,28 +532,6 @@ onMounted(async () => {
     await syncVoiceState()
   })
 
-  // 监听从工具栏（ChatBoxView）转发的聊天调用请求
-  // 当桌宠模式未开启时，聊天请求降级到主窗口处理
-  removeChatBoxListeners = window.api.chat.onInvokeRequest(async (data) => {
-    try {
-      const isSleepMode = interactionSystem.isSleepMode()
-      await chatService.chat(data.text, isSleepMode, data.attachments)
-      const history = await chatService.getChatHistory()
-      window.api.chat.sendInvokeResult({
-        requestId: data.requestId,
-        success: true,
-        history
-      })
-    } catch (error) {
-      console.error('[AssistantSpace] 聊天请求失败:', error)
-      window.api.chat.sendInvokeResult({
-        requestId: data.requestId,
-        success: false,
-        error: String(error)
-      })
-    }
-  })
-
   // 监听助手数据更新事件：同步完成或助手切换后刷新当前助手，并重新加载模型。
   // 组件仅在 mount 时读取一次当前助手，若不订阅则后台同步完成后一直停留空态。
   removeDataUpdated = window.api.assistant.onAssistantDataUpdated(async (payload) => {
@@ -584,8 +559,6 @@ onUnmounted(() => {
   tabs!.style.opacity = '1'
   // 中断正在进行的语音播放
   chatService.interruptCurrentPlayback()
-  // 清理聊天框 IPC 事件监听
-  removeChatBoxListeners()
   // 清理助手数据更新与下载进度事件监听
   removeDataUpdated()
   removeDownloadProgress()
@@ -758,17 +731,17 @@ async function loadDiaryRecords(forceReload: boolean = false): Promise<void> {
   diaryError.value = ''
 
   try {
-    const remoteDiary = await diarySystem.fetchDiaryRecords({
+    const page = await window.moechatRuntime.readDiary({
       limit: diaryPagination.value.limit,
       offset: 0
     })
 
-    diaryRecords.value = remoteDiary.data
+    diaryRecords.value = page.data
     diaryPagination.value = {
-      total: remoteDiary.total,
-      count: remoteDiary.count,
-      offset: remoteDiary.offset,
-      limit: remoteDiary.limit
+      total: page.total,
+      count: page.count,
+      offset: page.offset,
+      limit: page.limit
     }
     diaryLoaded.value = true
   } catch (error) {
@@ -815,21 +788,13 @@ async function loadChatHistory(): Promise<void> {
   historyLoading.value = true
   historyError.value = ''
 
-  // 先展示主进程缓存，保证即时响应
   try {
-    const localHistory = await chatService.getChatHistory()
-    chatHistory.value = buildHistoryItems(localHistory)
-  } catch {
-    // 忽略，后续远端请求会覆盖
-  }
-  historyLoading.value = false
-
-  // 异步拉取远端记录，补充来自其他会话的历史
-  try {
-    const remoteHistory = await chatService.fetchChatHistory()
-    chatHistory.value = buildHistoryItems(remoteHistory)
+    const history = await chatService.getChatHistory()
+    chatHistory.value = buildHistoryItems(history)
   } catch (error) {
-    console.error('加载远程聊天历史失败，仅显示本地记录:', error)
+    historyError.value = (error as Error).message
+  } finally {
+    historyLoading.value = false
   }
 }
 
@@ -1036,7 +1001,7 @@ async function syncVoiceState(): Promise<void> {
     }
   }
 
-  voicePipeline.connectVoiceWS(config.value.baseUrl)
+  voicePipeline.connectVoice()
 }
 
 watch(
@@ -1052,7 +1017,7 @@ watch(
 )
 
 watch(
-  () => [config.value.autoChat, config.value.baseUrl],
+  () => config.value.autoChat,
   () => {
     syncVoiceState()
   }

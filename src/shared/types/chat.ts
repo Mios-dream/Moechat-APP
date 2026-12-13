@@ -53,12 +53,7 @@ export interface ToolCall {
 }
 
 /** 展示消息类别：由后端 kind 投影派生，前端据此分组渲染 */
-export type ChatMessageKind =
-  | 'user'
-  | 'chat'
-  | 'interaction'
-  | 'tool_call'
-  | 'tool_result'
+export type ChatMessageKind = 'user' | 'chat' | 'interaction' | 'tool_call' | 'tool_result'
 
 /**
  * 后端展示历史返回的私有消息结构（kind 驱动）
@@ -68,6 +63,8 @@ export type ChatMessageKind =
  * 聚合工具调用（tool_call + tool_result）、识别自动回复（interaction）。
  */
 export interface ChatMessage {
+  modelContent?: string
+  interactionPrompt?: string
   /** 消息类别：user 用户 / chat 对话回复 / interaction 自动回复 / tool_call 工具调用 / tool_result 工具结果 */
   kind: ChatMessageKind
   /** 文本内容（user/chat/interaction/tool_result）；tool_call 无此字段 */

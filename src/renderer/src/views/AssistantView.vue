@@ -74,7 +74,7 @@ let currentAssistantName = ''
 // 窗口 resize 防抖定时器，用于在窗口尺寸变化后重新居中模型
 let resizeDebounceTimer: ReturnType<typeof setTimeout> | null = null
 // 聊天框 IPC 事件监听清理函数
-let removeChatBoxListeners: Array<() => void> = []
+let removeChatBoxListeners: (() => void) | undefined
 
 /**
  * 注册由事件系统驱动的 Live2D 表现副作用。
@@ -251,7 +251,7 @@ async function syncVoiceState(): Promise<void> {
   }
 
   // 无论 mic 是否可用，始终尝试连接 WS
-  voicePipeline.connectVoiceWS(config.value.baseUrl)
+  voicePipeline.connectVoice()
 }
 
 /**
@@ -350,45 +350,6 @@ function restoreSleepState(): void {
   }
 }
 
-function installChatBoxListener(): void {
-  // 监听主进程转发的聊天调用请求
-  removeChatBoxListeners.push(
-    window.api.chat.onInvokeRequest(async (data) => {
-      try {
-        const isSleepMode = interactionSystem.isSleepMode()
-        await chatService.chat(data.text, isSleepMode, data.attachments)
-        const history = await chatService.getChatHistory()
-        window.api.chat.sendInvokeResult({
-          requestId: data.requestId,
-          success: true,
-          history
-        })
-      } catch (error) {
-        console.error('[ChatBox] 聊天请求失败:', error)
-        window.api.chat.sendInvokeResult({
-          requestId: data.requestId,
-          success: false,
-          error: String(error)
-        })
-      }
-    })
-  )
-
-  // 监听来自ChatBox的取消消息
-  removeChatBoxListeners.push(
-    window.api.chat.onCancelMessage(() => {
-      chatService.interruptCurrentPlayback()
-    })
-  )
-
-  // 响应 ChatBox 窗口的清空历史请求（主进程已处理存储，此处仅清理本地播放状态）
-  removeChatBoxListeners.push(
-    window.api.chat.onClearHistory(() => {
-      chatService.interruptCurrentPlayback()
-    })
-  )
-}
-
 /**
  * 注册语音播放事件监听器，控制 Tips 窗口的显示和内容更新。
  * 当语音开始播放时，如果助手窗口不可见，则显示 Tips 窗口并定期更新内容以保持与语音输出同步。
@@ -442,6 +403,9 @@ function handleWindowResize(): void {
 }
 
 onMounted(async () => {
+  removeChatBoxListeners = chatService.listenForChatBoxRequests(() =>
+    interactionSystem.isSleepMode()
+  )
   // 初始化模型，只有成功加载模型后才启用服务
   initAssistantModel().then(async () => {
     registerLive2DEffects()
@@ -453,7 +417,6 @@ onMounted(async () => {
     }
     syncInteractionSystemState()
     try {
-      installChatBoxListener()
       installTipsListeners()
       // 监听窗口 resize，在尺寸变化后重新居中模型
       window.addEventListener('resize', handleWindowResize)
@@ -500,7 +463,7 @@ onUnmounted(() => {
     clearTimeout(resizeDebounceTimer)
     resizeDebounceTimer = null
   }
-  removeChatBoxListeners.forEach((cleanup) => cleanup())
+  removeChatBoxListeners?.()
   live2DManager.destroy()
   // 清除Tips更新定时器
   if (tipsUpdateInterval) {
@@ -523,7 +486,7 @@ watch(
 )
 
 watch(
-  () => [config.value.autoChat, config.value.baseUrl],
+  () => config.value.autoChat,
   async () => {
     try {
       await syncVoiceState()

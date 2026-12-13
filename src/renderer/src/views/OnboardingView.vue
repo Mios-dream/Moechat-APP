@@ -30,46 +30,18 @@
           <div class="status-sub">检测到苏醒信号...</div>
         </div>
 
-        <!-- MODE_SELECT - 选择运行模式 -->
-        <div
-          v-else-if="currentState === 'MODE_SELECT'"
-          key="mode-select"
-          class="screen center-screen mode-select-screen"
-        >
-          <div class="mode-select-glow"></div>
-          <div class="mode-select-icon">✦</div>
-          <div class="mode-select-title">选择运行模式</div>
-          <p class="mode-select-sub">请选择核心的运行方式</p>
-          <div class="mode-select-cards">
-            <button class="mode-card" @click="chooseLocalMode">
-              <span class="mode-card-icon">
-                <font-awesome-icon icon="fa-solid fa-microchip" />
-              </span>
-              <span class="mode-card-title">本地模式</span>
-              <span class="mode-card-desc">自动同步依赖与模型，并启动本地服务</span>
-            </button>
-            <button class="mode-card" @click="chooseApiMode">
-              <span class="mode-card-icon is-api">
-                <font-awesome-icon icon="fa-solid fa-cloud" />
-              </span>
-              <span class="mode-card-title">API 模式</span>
-              <span class="mode-card-desc">连接远程核心服务，无需安装依赖</span>
-            </button>
-          </div>
-        </div>
-
         <!-- LOG_STREAM - 意识唤醒协议 -->
         <div v-else-if="currentState === 'LOG_STREAM'" key="logstream" class="screen awaken-screen">
           <!-- 背景辉光层 -->
-          <div class="awaken-glow" :class="{ 'glow-all': !backendError }"></div>
+          <div class="awaken-glow" :class="{ 'glow-all': !startupError }"></div>
 
           <!-- 核心唤醒指示器 -->
           <div class="awaken-core">
             <div
               class="core-ring"
               :class="{
-                'is-pulsing': !backendError && !backendRunning,
-                'is-steady': backendRunning
+                'is-pulsing': !startupError && !kernelState?.currentVersion,
+                'is-steady': !!kernelState?.currentVersion
               }"
             >
               <div class="core-ring-inner"></div>
@@ -106,27 +78,18 @@
           </div>
 
           <!-- 启动异常（出错即停） -->
-          <div v-if="backendError" class="awaken-notice is-error">
-            <p>{{ backendError }}</p>
+          <div v-if="startupError" class="awaken-notice is-error">
+            <p>{{ startupError }}</p>
           </div>
 
           <!-- 仍然启动中的提示 -->
-          <div v-if="backendStillStarting && !backendError" class="awaken-notice">
-            <div class="notice-dots"><span></span><span></span><span></span></div>
-            <p>核心正在苏醒中... 已等待 {{ healthCheckElapsed }} 秒</p>
-            <button class="notice-btn" @click="restartBackendService">重启服务</button>
-          </div>
           <!-- 底部工具栏 -->
           <div class="awaken-toolbar">
             <button class="tool-btn" @click="toggleLogDrawer">
               <font-awesome-icon icon="fa-solid fa-terminal" />
               <span>日志</span>
             </button>
-            <button class="tool-btn" @click="switchMode">
-              <font-awesome-icon icon="fa-solid fa-arrows-rotate" />
-              <span>{{ currentMode === 'api' ? '本地模式' : 'API 模式' }}</span>
-            </button>
-            <button class="tool-btn" @click="retryBackend">
+            <button class="tool-btn" @click="retryStartup">
               <font-awesome-icon icon="fa-solid fa-rotate-right" />
               <span>重试</span>
             </button>
@@ -146,9 +109,6 @@
                     <font-awesome-icon icon="fa-solid fa-xmark" />
                   </button>
                 </div>
-              </div>
-              <div class="log-panel-body">
-                <KernelLogTerminal :visible="showLogDrawer" />
               </div>
             </div>
           </div>
@@ -171,7 +131,7 @@
           </div>
           <div v-if="assistantLoadError" class="error-block">
             <p class="error-text">{{ assistantLoadError }}</p>
-            <button class="btn-cold" @click="retryBackend">重试</button>
+            <button class="btn-cold" @click="retryStartup">重试</button>
           </div>
         </div>
 
@@ -223,6 +183,13 @@
             <p v-if="modelConfigError" class="error-text">{{ modelConfigError }}</p>
 
             <div class="actions">
+              <button
+                class="btn-submit"
+                :disabled="savingModelConfig || verifyingModelConfig"
+                @click="skipModelConfig"
+              >
+                稍后设置
+              </button>
               <button
                 class="btn-submit"
                 :disabled="savingModelConfig || verifyingModelConfig"
@@ -300,30 +267,6 @@
         <!-- fallback -->
         <div v-else key="empty" class="screen"></div>
       </Transition>
-
-      <!-- API 地址输入弹窗（全局覆盖层：模式选择页与 LOG_STREAM 工具栏均可弹出） -->
-      <div v-if="showApiInput" class="log-overlay" @click.self="cancelApiMode">
-        <div class="api-input-panel">
-          <h3 class="panel-title">连接远程核心</h3>
-          <p class="panel-hint">请输入 API 服务地址</p>
-          <label class="field field-full">
-            <span>API 地址</span>
-            <input
-              v-model="apiAddress"
-              type="text"
-              placeholder="例如：http://127.0.0.1:8001"
-              @keyup.enter="confirmApiMode"
-            />
-          </label>
-          <p v-if="backendError" class="error-text">{{ backendError }}</p>
-          <div class="actions" style="justify-content: space-between">
-            <button class="btn-cold" @click="cancelApiMode">取消</button>
-            <button class="btn-submit" :disabled="connectingApi" @click="confirmApiMode">
-              {{ connectingApi ? '连接中...' : '连接' }}
-            </button>
-          </div>
-        </div>
-      </div>
     </div>
   </div>
 </template>
@@ -332,19 +275,15 @@
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
-import { useConfigStore } from '../stores/useConfigStore'
 import { OnboardingProfile } from '@shared/types/onboarding'
 import type { KernelUpdateState } from '@shared/types/kernel'
-import KernelLogTerminal from '../components/KernelLogTerminal.vue'
 import ParticleCanvas from '../components/onboarding/ParticleCanvas.vue'
-import { request } from '@shared/api/request'
 
 // ─── type helpers ───────────────────────────────────────────────────────────
 
 type OnboardingState =
   | 'BOOT'
   | 'SYSTEM_WAKE'
-  | 'MODE_SELECT'
   | 'LOG_STREAM'
   | 'PERSONALITY_ONLINE'
   | 'SAKURA_TRANSITION'
@@ -354,20 +293,16 @@ type OnboardingState =
   | 'CONTRACT'
   | 'HOME'
 
-type StartupStageId = 'environment' | 'dependencies' | 'models' | 'assistants'
+type StartupStageId = 'environment' | 'assistants'
 
 // ─── services / singletons ──────────────────────────────────────────────────
 
 const router = useRouter()
-const configStore = useConfigStore()
 
 // ─── state machine ──────────────────────────────────────────────────────────
 
 const currentState = ref<OnboardingState>('BOOT')
 const isDissolving = ref(false)
-
-// 运行模式以配置 kernelMode 为准（local / api），此处仅作界面展示与流转判断
-const currentMode = computed(() => configStore.config.kernelMode)
 
 // ─── particle canvas control ────────────────────────────────────────────────
 
@@ -378,8 +313,6 @@ const particleMode = computed(() => {
     case 'BOOT':
       return 'hidden' as const
     case 'SYSTEM_WAKE':
-    case 'MODE_SELECT':
-      return 'idle' as const
     case 'LOG_STREAM':
     case 'PERSONALITY_ONLINE':
       return 'logstream' as const
@@ -413,8 +346,6 @@ const phaseClass = computed(() => {
   switch (currentState.value) {
     case 'BOOT':
     case 'SYSTEM_WAKE':
-    case 'MODE_SELECT':
-      return 'cold'
     case 'LOG_STREAM':
     case 'PERSONALITY_ONLINE':
       return 'mid'
@@ -428,13 +359,7 @@ const phaseClass = computed(() => {
 // ─── kernel / backend state ─────────────────────────────────────────────────
 
 const kernelState = ref<KernelUpdateState | null>(null)
-const backendRunning = ref(false)
-const backendPid = ref(-1)
-const backendError = ref('')
-const backendStillStarting = ref(false) // 健康检查超时但进程仍在运行
-const healthCheckAbort = ref(false) // 取消健康检查轮询
-const healthCheckElapsed = ref(0) // 健康检查已等待秒数
-let healthCheckElapsedTimer: ReturnType<typeof setInterval> | null = null
+const startupError = ref('')
 const assistantLoadError = ref('')
 const assistantProgress = ref(0)
 const logStatusTitle = ref('正在初始化内核...')
@@ -443,26 +368,21 @@ const kernelProgress = ref(0)
 const startupStage = ref<StartupStageId>('environment')
 const startupStages: ReadonlyArray<{ id: StartupStageId; label: string }> = [
   { id: 'environment', label: '运行环境' },
-  { id: 'dependencies', label: '同步依赖' },
-  { id: 'models', label: '检查模型' },
   { id: 'assistants', label: '助手资源' }
 ]
 let kernelStateUnlisten: (() => void) | null = null
-let serviceStateUnlisten: (() => void) | null = null
 let downloadProgressUnlisten: (() => void) | null = null
-let assistantDownloadResolve: (() => void) | null = null
 
 const awakenSubtitle = computed(() => {
-  if (backendError.value) return '初始化遇到问题，已停止运行'
-  if (backendStillStarting.value) return '模型检查或下载仍在进行，请保持网络连接'
-  if (startupStage.value === 'models') return '后端已启动，正在检查模型完整性...'
-  if (backendRunning.value) return '核心已就绪，正在同步助手资源...'
-  return '正在装配运行环境、同步依赖并检查模型'
+  if (startupError.value) return '初始化遇到问题，已停止运行'
+  return '正在检查本地模型并加载助手资料'
 })
 
 function isStageComplete(stage: StartupStageId): boolean {
-  return startupStages.findIndex((item) => item.id === stage) <
+  return (
+    startupStages.findIndex((item) => item.id === stage) <
     startupStages.findIndex((item) => item.id === startupStage.value)
+  )
 }
 
 function setStartupStage(
@@ -487,33 +407,14 @@ const profile = reactive<OnboardingProfile>({
   occupation: ''
 })
 
-const apiAddress = ref('')
 const showLogDrawer = ref(false)
-const showApiInput = ref(false)
-const connectingApi = ref(false) // API 健康检查进行中（防止重复提交）
 
 const logSourceText = computed(() => {
-  if (currentMode.value === 'api') return 'API 模式'
-  if (backendRunning.value) return `内核服务运行中 (PID: ${backendPid.value})`
   if (kernelState.value?.currentVersion) return `内核 v${kernelState.value.currentVersion}`
   return '内核未就绪'
 })
 
 // ─── LOG_STREAM helpers ─────────────────────────────────────────────────────
-
-function startHealthCheckElapsedTimer(): void {
-  healthCheckElapsed.value = 0
-  healthCheckElapsedTimer = setInterval(() => {
-    healthCheckElapsed.value++
-  }, 1000)
-}
-
-function stopHealthCheckElapsedTimer(): void {
-  if (healthCheckElapsedTimer) {
-    clearInterval(healthCheckElapsedTimer)
-    healthCheckElapsedTimer = null
-  }
-}
 
 function toggleLogDrawer(): void {
   showLogDrawer.value = !showLogDrawer.value
@@ -537,38 +438,6 @@ function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-function validateApiAddress(address: string): boolean {
-  const withoutProtocol = address.replace(/^https?:\/\//i, '')
-  return /^[\w.-]+:\d+$/.test(withoutProtocol)
-}
-
-async function checkApiHealth(address: string, attempts = 1): Promise<boolean> {
-  const normalizedAddress = address.trim().replace(/\/$/, '')
-  for (let i = 0; i < attempts; i++) {
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 5000)
-    try {
-      const response = await fetch(`${normalizedAddress}/api/health`, {
-        method: 'GET',
-        signal: controller.signal
-      })
-      const result = await response.json()
-      if (response.ok && result.status === 'ok') {
-        clearTimeout(timeout)
-        return true
-      }
-    } catch {
-      // continue
-    } finally {
-      clearTimeout(timeout)
-    }
-    if (i < attempts - 1) await wait(1300)
-  }
-  return false
-}
-
-// ─── state transitions ──────────────────────────────────────────────────────
-
 async function goState(next: OnboardingState, delay = 0): Promise<void> {
   if (delay > 0) await wait(delay)
   currentState.value = next
@@ -586,193 +455,36 @@ async function startSystemWake(): Promise<void> {
 
 // ─── kernel: bootstrap & backend start ──────────────────────────────────────
 
-/**
- * 自举初始化内核运行环境（解压运行时资产包 + uv sync 在线安装依赖）。
- * 模型完整性由后端启动时检查并自动下载，前端仅展示启动反馈。
- * 返回 true 表示环境就绪，失败即停止运行
- */
+/** 检查模型文件并初始化内置助手。 */
 async function ensureKernelReady(): Promise<boolean> {
   currentState.value = 'LOG_STREAM'
-  backendError.value = ''
+  startupError.value = ''
   kernelProgress.value = 0
 
-  setStartupStage('environment', '正在检查运行环境...', '正在装配助手数据与后端源码', 2)
+  setStartupStage('environment', '正在检查运行环境...', '正在检查本地模型与助手资料', 2)
 
   const result = await window.api.kernel.bootstrapKernel()
   if (!result.success) {
-    backendError.value = result.error || '环境初始化失败，已停止运行。'
+    startupError.value = result.error || '环境初始化失败，已停止运行。'
     setStartupStage('environment', '初始化失败', '已停止运行，请查看日志')
     return false
   }
 
-  setStartupStage('models', '依赖同步完成', '即将启动后端并检查模型完整性', 65)
+  setStartupStage('assistants', '应用资源就绪', '正在准备助手资料', 65)
   return true
 }
 
-// ─── backend: start service & health check ──────────────────────────────────
-
-async function startBackendService(): Promise<boolean> {
-  currentState.value = 'LOG_STREAM'
-  backendError.value = ''
-  backendStillStarting.value = false
-  healthCheckAbort.value = false
-  healthCheckElapsed.value = 0
-  setStartupStage('models', '正在启动核心服务...', '后端将检查模型完整性并自动下载缺失模型', 68)
-
-  // 刷新后端日志（可能来自上一次运行）
-  const status = await window.api.kernel.getBackendStatus()
-  if (status.running) {
-    setStartupStage('models', '核心服务已在运行', '正在检查模型服务连接状态...', 72)
-
-    // 检查健康状态
-    const healthResult = await window.api.kernel.checkBackendHealth()
-    if (healthResult.healthy) {
-      setStartupStage('assistants', '核心服务就绪', '模型完整性检查已完成', 85)
-      await wait(500)
-      return true
-    }
-  }
-
-  // 启动后端
-  const startResult = await window.api.kernel.startBackend()
-  if (!startResult.success) {
-    backendError.value = startResult.error || '启动服务失败。'
-    return false
-  }
-
-  setStartupStage('models', '正在检查模型完整性...', '缺失模型会从镜像站自动下载，这可能需要较长时间', 72)
-
-  // 启动等待计时器
-  startHealthCheckElapsedTimer()
-
-  // 持续轮询健康检查，直到通过或被取消
-  while (!healthCheckAbort.value) {
-    const healthResult = await window.api.kernel.checkBackendHealth()
-
-    if (healthResult.healthy) {
-      // 健康检查通过
-      stopHealthCheckElapsedTimer()
-      backendStillStarting.value = false
-      setStartupStage('assistants', '核心服务就绪', '模型完整性检查已完成，正在准备助手资源', 85)
-      await wait(500)
-      return true
-    }
-
-    if (!healthResult.stillRunning) {
-      // 进程已退出 - 真正的错误
-      stopHealthCheckElapsedTimer()
-      backendStillStarting.value = false
-      backendError.value = healthResult.error || '后端服务启动失败。'
-      return false
-    }
-
-    // 进程仍在运行但健康检查未通过 - 继续轮询
-    // 超过阈值后显示"仍在启动中"提示
-    if (healthCheckElapsed.value >= 30 && !backendStillStarting.value) {
-      backendStillStarting.value = true
-      setStartupStage(
-        'models',
-        '模型检查或下载仍在进行',
-        '首次下载可能需要较长时间，请保持网络连接；可在日志中查看详细进度',
-        78
-      )
-    }
-  }
-
-  // 被取消（用户点击了重启）
-  stopHealthCheckElapsedTimer()
-  return false
-}
-
-// ─── retry / switch mode ────────────────────────────────────────────────────
-
-async function restartBackendService(): Promise<void> {
-  // 取消当前健康检查轮询
-  healthCheckAbort.value = true
-  stopHealthCheckElapsedTimer()
-
-  backendError.value = ''
-  backendStillStarting.value = false
-  currentState.value = 'LOG_STREAM'
-  setStartupStage('models', '正在重启后端服务...', '请稍候', 68)
-
-  // 先停止后端服务
-  await window.api.kernel.stopBackend()
-  await wait(1000)
-
-  // 重新启动
-  const backendOk = await startBackendService()
-  if (!backendOk) return
-
-  await loadAssistant()
-  await advanceAfterAssistantLoaded()
-}
-
-async function retryBackend(): Promise<void> {
-  if (currentMode.value === 'api') {
-    const ok = await connectApiMode()
-    if (ok) {
-      await loadAssistant()
-      await advanceAfterAssistantLoaded()
-    }
-  } else {
-    // 重试完整流程：自举环境 → 启动后端服务
-    backendError.value = ''
-    backendStillStarting.value = false
-    kernelProgress.value = 0
-    currentState.value = 'LOG_STREAM'
-
-    const kernelReady = await ensureKernelReady()
-    if (!kernelReady) return
-
-    const backendOk = await startBackendService()
-    if (!backendOk) return
-
-    await loadAssistant()
-    await advanceAfterAssistantLoaded()
-  }
-}
-
-async function switchMode(): Promise<void> {
-  if (currentMode.value === 'local') {
-    await switchToApiMode()
-  } else {
-    await switchToLocalMode()
-  }
-}
-
-// ─── MODE_SELECT: 选择运行模式 ──────────────────────────────────────────────
-
-/** 进入模式选择页（引导流程起始步骤） */
-async function startModeSelect(): Promise<void> {
-  currentState.value = 'MODE_SELECT'
-}
-
-/** 选择本地运行模式：持久化 kernelMode 配置并执行本地内核自举与后端启动 */
-async function chooseLocalMode(): Promise<void> {
-  await configStore.updateConfig('kernelMode', 'local')
+async function retryStartup(): Promise<void> {
   await proceedLocalMode()
 }
 
-/** 选择 API 运行模式：打开远程地址输入弹窗（健康检查通过后才提交 API 模式） */
-async function chooseApiMode(): Promise<void> {
-  apiAddress.value = configStore.config.baseUrl || 'http://127.0.0.1:8001'
-  backendError.value = ''
-  showApiInput.value = true
-}
-
-/** 本地模式主流程：自举内核环境 → 启动后端服务 → 加载助手 */
 async function proceedLocalMode(): Promise<void> {
   currentState.value = 'LOG_STREAM'
-  backendError.value = ''
-  backendStillStarting.value = false
+  startupError.value = ''
   kernelProgress.value = 0
 
   const kernelReady = await ensureKernelReady()
   if (!kernelReady) return
-
-  const backendOk = await startBackendService()
-  if (!backendOk) return
 
   await loadAssistant()
   if (assistantLoadError.value) return
@@ -780,78 +492,6 @@ async function proceedLocalMode(): Promise<void> {
 }
 
 /** 切换到 API 模式：打开远程地址输入弹窗（健康检查通过后才停止本地服务并提交模式） */
-async function switchToApiMode(): Promise<void> {
-  apiAddress.value = configStore.config.baseUrl || 'http://127.0.0.1:8001'
-  backendError.value = ''
-  showApiInput.value = true
-}
-
-/** 切换到本地模式：持久化 kernelMode 配置并执行本地内核自举与后端启动 */
-async function switchToLocalMode(): Promise<void> {
-  await configStore.updateConfig('kernelMode', 'local')
-  await proceedLocalMode()
-}
-
-/**
- * 确认 API 模式：健康检查通过后才提交切换（持久化 kernelMode 并停止本地服务）
- * 检查未通过时保持弹窗打开，可在弹窗内修改地址重试，避免模式被频繁来回切换
- */
-async function confirmApiMode(): Promise<void> {
-  if (connectingApi.value) return
-  connectingApi.value = true
-  backendError.value = ''
-  const ok = await connectApiMode()
-  connectingApi.value = false
-  if (!ok) return
-
-  // 健康检查通过：停止本地后端服务（避免本地核心后台空转），提交 API 模式并继续引导流程
-  try {
-    await window.api.kernel.stopBackend()
-  } catch {
-    // 停止失败不阻塞切换流程
-  }
-  showApiInput.value = false
-  await configStore.updateConfig('kernelMode', 'api')
-  await loadAssistant()
-  await advanceAfterAssistantLoaded()
-}
-
-/** 取消 API 连接：仅关闭弹窗，不改变运行模式与 kernelMode 配置 */
-function cancelApiMode(): void {
-  showApiInput.value = false
-}
-
-// ─── backend: API mode ──────────────────────────────────────────────────────
-
-async function connectApiMode(): Promise<boolean> {
-  backendError.value = ''
-  const normalizedAddress = apiAddress.value.trim().replace(/\/$/, '')
-  if (!normalizedAddress) {
-    backendError.value = '请输入 API 地址。'
-    return false
-  }
-  if (!validateApiAddress(normalizedAddress)) {
-    backendError.value = '地址格式无效，请使用 host:port 形式。'
-    return false
-  }
-
-  logStatusTitle.value = '正在连接远程核心...'
-  logStatusSub.value = `尝试连接 ${normalizedAddress}`
-
-  const ok = await checkApiHealth(normalizedAddress, 2)
-  if (!ok) {
-    backendError.value = '连接失败，请确认服务是否可访问。'
-    return false
-  }
-
-  await configStore.updateConfig('baseUrl', normalizedAddress)
-  logStatusTitle.value = '远程核心已连接'
-  logStatusSub.value = '意识同步通道已建立'
-  return true
-}
-
-// ─── backend: assistant loading ─────────────────────────────────────────────
-
 async function loadAssistant(): Promise<void> {
   currentState.value = 'PERSONALITY_ONLINE'
   startupStage.value = 'assistants'
@@ -863,20 +503,6 @@ async function loadAssistant(): Promise<void> {
     assistantLoadError.value = `助手数据加载失败：${result.error || '未知错误'}`
     return
   }
-
-  assistantProgress.value = Math.max(assistantProgress.value, 20)
-
-  // 等待后台资源下载完成
-  await new Promise<void>((resolve) => {
-    assistantDownloadResolve = resolve
-    // 设置超时，避免永久等待
-    setTimeout(() => {
-      if (assistantDownloadResolve) {
-        assistantDownloadResolve()
-        assistantDownloadResolve = null
-      }
-    }, 10 * 60 * 1000)
-  })
 
   assistantProgress.value = 100
   await wait(400)
@@ -922,11 +548,16 @@ const savingModelConfig = ref(false)
 const verifyingModelConfig = ref(false)
 const modelConfigError = ref('')
 const showModelPanel = ref(false)
+let modelConfigured = false
 
 async function startModelConfig(): Promise<void> {
   currentState.value = 'MODEL_CONFIG'
   await wait(400)
   showModelPanel.value = true
+}
+
+async function skipModelConfig(): Promise<void> {
+  await startFirstMeeting()
 }
 
 async function submitModelConfig(): Promise<void> {
@@ -949,23 +580,21 @@ async function submitModelConfig(): Promise<void> {
 
     // 1. 保存配置
     try {
-      await request.post('/api/update_config', {
-        data: {
-          LLM: {
-            api: modelConfig.api.trim(),
-            key: modelConfig.key.trim(),
-            model: modelConfig.model.trim()
-          },
-          ChatLLM: {
-            api: modelConfig.api.trim(),
-            key: modelConfig.key.trim(),
-            model: modelConfig.model.trim()
-          }
-        }
+      const connection = {
+        api: modelConfig.api.trim(),
+        key: modelConfig.key.trim(),
+        model: modelConfig.model.trim()
+      }
+      const result = await window.moechatRuntime.updateConfig({
+        LLM: connection,
+        ChatLLM: connection
       })
-    } catch (error) {
-      const err = error as { response?: { data?: { detail?: string } } }
-      modelConfigError.value = err.response?.data?.detail || '配置保存失败，请检查参数'
+      if (!result.success) {
+        modelConfigError.value = result.error
+        return
+      }
+    } catch {
+      modelConfigError.value = '配置保存失败，请检查参数'
       return
     }
 
@@ -975,17 +604,14 @@ async function submitModelConfig(): Promise<void> {
     modelConfigError.value = ''
 
     try {
-      await request.post(
-        '/api/llm_chat',
-        { msg: [{ role: 'user', content: 'hi' }] },
-        { timeout: 30000 }
-      )
+      await window.moechatRuntime.completeText([{ role: 'user', content: 'hi' }])
     } catch {
       modelConfigError.value = '模型连接测试失败，请检查 API 地址、Key 和模型名称是否正确'
       return
     }
 
     // 3. 验证通过，进入下一步
+    modelConfigured = true
     showModelPanel.value = false
     await wait(300)
     await startFirstMeeting()
@@ -1064,24 +690,15 @@ async function acceptContract(): Promise<void> {
 
   await router.replace({
     path: '/tabs',
-    query: { tab: 'assistant-space', welcome: 'true' }
+    query: modelConfigured ? { tab: 'assistant-space', welcome: 'true' } : {}
   })
 }
 
 // ─── IPC listeners ──────────────────────────────────────────────────────────
 
-function onAssistantDownloadProgress(payload: unknown): void {
-  const progressData = payload as { status: string; assistantName?: string; progress?: number }
-  if (progressData.status === 'completed' || progressData.status === 'idle') {
-    assistantProgress.value = 100
-    if (assistantDownloadResolve) {
-      assistantDownloadResolve()
-      assistantDownloadResolve = null
-    }
-  } else if (progressData.status === 'checking') {
-    assistantProgress.value = Math.max(assistantProgress.value, 25)
-  } else if (progressData.progress !== undefined) {
-    const mappedProgress = 30 + progressData.progress * 0.7
+function onAssistantDownloadProgress({ progress }: { progress?: number }): void {
+  if (progress !== undefined) {
+    const mappedProgress = 30 + progress * 0.7
     assistantProgress.value = Math.max(assistantProgress.value, Math.min(99, mappedProgress))
   }
 }
@@ -1092,26 +709,14 @@ function onKernelStateUpdate(state: KernelUpdateState): void {
     setStartupStage(
       'environment',
       state.statusText || '正在装配运行资源...',
-      '正在释放后端源码、助手资料和必要运行数据',
+      '正在释放内置运行组件、助手资料和必要运行数据',
       2 + state.progress * 0.13
     )
-  } else if (state.operationStatus === 'settingUpEnv') {
-    setStartupStage(
-      'dependencies',
-      state.statusText || '正在同步运行依赖...',
-      '正在同步核心运行依赖',
-      15 + state.progress * 0.5
-    )
   } else if (state.operationStatus === 'done') {
-    setStartupStage('models', '依赖同步完成', '即将启动后端并检查模型完整性', 65)
+    setStartupStage('assistants', '应用资源就绪', '正在准备助手资料', 65)
   } else if (state.operationStatus === 'error') {
-    backendError.value = state.error || state.statusText || '运行环境初始化失败'
+    startupError.value = state.error || state.statusText || '运行环境初始化失败'
   }
-}
-
-function onServiceState(state: { running: boolean; pid: number; logs: string[] }): void {
-  backendRunning.value = state.running
-  backendPid.value = state.pid
 }
 
 // ─── main flow ──────────────────────────────────────────────────────────────
@@ -1123,8 +728,7 @@ async function runFlow(): Promise<void> {
   // 2. SYSTEM_WAKE
   await startSystemWake()
 
-  // 3. MODE_SELECT → 由用户选择运行模式（本地自举 / 远程 API）
-  await startModeSelect()
+  await proceedLocalMode()
 }
 
 // ─── bootstrap ──────────────────────────────────────────────────────────────
@@ -1136,25 +740,15 @@ onMounted(async () => {
   // 监听内核状态更新
   kernelStateUnlisten = window.api.kernel.onStateUpdate(onKernelStateUpdate)
 
-  // 监听后端服务状态
-  serviceStateUnlisten = window.api.kernel.onServiceState(onServiceState)
-
   // 拉取初始内核状态
   const ks = await window.api.kernel.getState()
   kernelState.value = ks
-
-  // 拉取初始后端服务状态
-  const svcStatus = await window.api.kernel.getBackendStatus()
-  backendRunning.value = svcStatus.running
-  backendPid.value = svcStatus.pid
 
   const onboardingState = await window.api.onboarding.getState()
   if (onboardingState.completed) {
     await router.replace('/tabs')
     return
   }
-
-  apiAddress.value = configStore.config.baseUrl || 'http://127.0.0.1:8001'
 
   if (onboardingState.profile) {
     profile.birthday = onboardingState.profile.birthday || ''
@@ -1168,8 +762,6 @@ onMounted(async () => {
 onUnmounted(() => {
   if (downloadProgressUnlisten) downloadProgressUnlisten()
   if (kernelStateUnlisten) kernelStateUnlisten()
-  if (serviceStateUnlisten) serviceStateUnlisten()
-  stopHealthCheckElapsedTimer()
 })
 </script>
 
@@ -1289,123 +881,6 @@ onUnmounted(() => {
   border: 2px solid rgba(251, 114, 153, 0.35);
   animation: wakePulse 1.4s ease-out infinite;
   margin-bottom: 20px;
-}
-
-/* ─── MODE_SELECT ───────────────────────────────────────────────────────── */
-
-.mode-select-screen {
-  position: relative;
-}
-
-.mode-select-glow {
-  position: absolute;
-  width: 360px;
-  height: 360px;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(251, 114, 153, 0.1) 0%, transparent 70%);
-  animation: glowPulse 3s ease-in-out infinite;
-  pointer-events: none;
-}
-
-.mode-select-icon {
-  font-size: 30px;
-  color: #f48fb1;
-  text-shadow: 0 0 20px rgba(251, 114, 153, 0.4);
-  animation: contractIconFloat 2s ease-in-out infinite;
-  margin-bottom: 6px;
-}
-
-.mode-select-title {
-  font-family: 'LoliFont', 'Microsoft YaHei', sans-serif;
-  font-size: clamp(1.4rem, 2.4vw, 1.8rem);
-  color: #7d2444;
-  letter-spacing: 0.12em;
-}
-
-.mode-select-sub {
-  margin: 6px 0 28px;
-  font-size: 14px;
-  color: rgba(160, 100, 120, 0.65);
-  letter-spacing: 0.04em;
-}
-
-.mode-select-cards {
-  display: flex;
-  gap: 18px;
-}
-
-.mode-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  width: 200px;
-  padding: 26px 20px;
-  border: 1px solid rgba(251, 114, 153, 0.18);
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.82);
-  backdrop-filter: blur(10px);
-  box-shadow: 0 12px 32px rgba(180, 60, 90, 0.1);
-  cursor: pointer;
-  font-family: inherit;
-  transition:
-    transform 0.25s ease,
-    box-shadow 0.25s ease,
-    border-color 0.25s ease,
-    background 0.25s ease;
-}
-
-.mode-card:hover {
-  transform: translateY(-4px);
-  border-color: rgba(251, 114, 153, 0.4);
-  background: rgba(255, 255, 255, 0.95);
-  box-shadow: 0 18px 40px rgba(180, 60, 90, 0.18);
-}
-
-.mode-card:active {
-  transform: translateY(-1px);
-}
-
-.mode-card-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 52px;
-  height: 52px;
-  border-radius: 16px;
-  background: rgba(251, 114, 153, 0.1);
-  color: #fb7299;
-  font-size: 22px;
-  transition: background 0.25s ease;
-}
-
-.mode-card:hover .mode-card-icon {
-  background: rgba(251, 114, 153, 0.18);
-}
-
-.mode-card-icon.is-api {
-  background: rgba(140, 160, 255, 0.12);
-  color: #7a8df5;
-}
-
-.mode-card:hover .mode-card-icon.is-api {
-  background: rgba(140, 160, 255, 0.2);
-}
-
-.mode-card-title {
-  font-family: 'LoliFont', 'Microsoft YaHei', sans-serif;
-  font-size: 16px;
-  font-weight: 700;
-  color: #6f2c48;
-  letter-spacing: 0.06em;
-}
-
-.mode-card-desc {
-  font-size: 12px;
-  color: rgba(160, 100, 120, 0.6);
-  text-align: center;
-  line-height: 1.6;
-  letter-spacing: 0.02em;
 }
 
 /* ─── status text (shared) ──────────────────────────────────────────────── */
@@ -2019,7 +1494,7 @@ onUnmounted(() => {
   animation: textFade 0.6s ease;
 }
 
-/* ─── 装配进度面板（自举 + uv sync 单一进度） ─────────────────────────── */
+/* ─── 应用资源解压进度 ─────────────────────────── */
 
 .bootstrap-panel {
   display: flex;

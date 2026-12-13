@@ -20,8 +20,6 @@ export const eventChannels = {
 
   /** 取消消息推送 */
   CHATBOX_CANCEL_MESSAGE_EVENT: defineEvent('chat-box:cancel-message'),
-  /** 唤醒词事件 */
-  CHATBOX_WAKEWORD_DETECTED_EVENT: defineEvent('chat-box:wakeword-detected'),
   /** 聊天历史变更通知 */
   CHAT_HISTORY_CHANGED_EVENT: defineEvent('chat:history-changed'),
   /** 主进程转发聊天调用请求到助理窗口 */

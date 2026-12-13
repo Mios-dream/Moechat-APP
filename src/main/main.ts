@@ -1,4 +1,4 @@
-﻿import { app, globalShortcut } from 'electron'
+import { app, globalShortcut } from 'electron'
 // 必须最先引入日志模块：其模块求值阶段即注册 uncaughtException / unhandledRejection
 // 兜底处理器并配置日志，先于任何其他业务模块，保证后续 import 链崩溃也有日志可查
 import log from './utils/logger'
@@ -14,9 +14,9 @@ import {
   setupOnboardingIPC,
   setupSystemEventIPC,
   setupLocationIPC,
-  setupWeatherIPC,
-  setupWsIPC
+  setupWeatherIPC
 } from './ipc'
+import { setupDesktopRuntimeIPC } from './ipc/desktopRuntimeHandlers'
 import { setupWidgetIPC } from './ipc/widgetHandlers'
 import { setupConfigIPC } from './config/configManager'
 import { getPermission } from './permission/permission'
@@ -24,6 +24,7 @@ import { createTray, getTray } from './tray/appTray'
 import { startAutoService } from './services/autoService'
 import { registerFileProtocol, handleFileProtocol } from './protocol/fileProtocol'
 import { KernelManager } from './services/kernelManager'
+import { AssistantService } from './services/assistant/assistantService'
 import { WidgetService } from './services/widgetService'
 import { setupAssistantSettingsIPC } from './ipc/assistantSettingsHandlers'
 import { dispatchCenter } from './dispatch/DispatchCenter'
@@ -38,6 +39,15 @@ import { CHANNELS } from '@shared/ipc/channels'
 if (process.platform === 'linux') {
   app.commandLine.appendSwitch('ozone-platform', 'x11')
 }
+
+if (!app.requestSingleInstanceLock()) app.exit(0)
+
+app.on('second-instance', () => {
+  const window = windowRegistry.getWindowByType('main')
+  if (window?.isMinimized()) window.restore()
+  window?.show()
+  window?.focus()
+})
 
 try {
   // 初始化 IPC
@@ -64,8 +74,7 @@ try {
   setupLocationIPC()
   // 设置天气IPC
   setupWeatherIPC()
-  // 设置 WebSocket IPC
-  setupWsIPC()
+  setupDesktopRuntimeIPC()
   // 设置小组件IPC
   setupWidgetIPC()
   // 初始化统一调度中心
@@ -95,10 +104,14 @@ app.whenReady().then(() => {
 
     // 初始化时自动检测内核是否存在，推送初始状态给渲染进程
     const kernelMgr = KernelManager.getInstance()
-    const initialState = kernelMgr.getState()
+    void kernelMgr.bootstrapKernel().then(async (result) => {
+      if (!result.success) return
+      const loaded = await AssistantService.getInstance().loadAssistants()
+      if (!loaded.success) log.warn('加载本地助手失败:', loaded.error)
+    })
     windowRegistry.getBroadcastableWindows().forEach((win) => {
       win.webContents.once('dom-ready', () => {
-        win.webContents.send(CHANNELS.KERNEL_STATE_UPDATE_EVENT, { ...initialState })
+        win.webContents.send(CHANNELS.KERNEL_STATE_UPDATE_EVENT, kernelMgr.getState())
       })
     })
   } catch (error) {

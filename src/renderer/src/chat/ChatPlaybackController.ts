@@ -266,12 +266,7 @@ export class ChatPlaybackController {
         // 利用 fade weight 机制平滑淡入。不依赖 SDK 回调判断完成，
         // 直接使用曲线自带时长 + 轮询 token 确定播放结束
         const fadeInMs = isFirstStep ? 500 : 16
-        this.live2DManager.playMotionCurves(
-          step.curves!,
-          step.fps || 30,
-          step.durationMs,
-          fadeInMs
-        )
+        this.live2DManager.playMotionCurves(step.curves!, step.fps || 30, step.durationMs, fadeInMs)
         const waitMs = step.durationMs + fadeInMs + 50
         if (!(await this.waitWithTokenCheck(waitMs, token))) return
       }
@@ -350,45 +345,18 @@ function extractMotionFinalValues(sequence: Live2DMotionStep[]): Record<string, 
   return Object.keys(values).length > 0 ? values : null
 }
 
-/** 将后端返回的 base64 音频内容转换为 Blob。 */
-export function audioBase64ToBlob(base64: string, mimeType: string): Blob {
-  try {
-    if (!base64) {
-      return new Blob([], { type: mimeType })
-    }
+/** 从 encodeSpeechWav 写入的固定 PCM WAV 头读取播放时长。 */
+export function getSpeechDurationMs(wav: ArrayBuffer): number {
+  const headerSize = 44
+  const minimumDurationMs = 120
+  if (wav.byteLength < headerSize) return minimumDurationMs
 
-    const byteCharacters = atob(base64)
-    const byteNumbers = new Array(byteCharacters.length)
+  const header = new DataView(wav)
+  const byteRate = header.getUint32(28, true)
+  if (byteRate === 0) return minimumDurationMs
 
-    for (let i = 0; i < byteCharacters.length; i++) {
-      byteNumbers[i] = byteCharacters.charCodeAt(i)
-    }
-
-    const byteArray = new Uint8Array(byteNumbers)
-    return new Blob([byteArray], { type: mimeType })
-  } catch (error) {
-    console.error('Base64解码失败:', error)
-    return new Blob([], { type: mimeType })
-  }
-}
-
-/** 获取音频 Blob 的播放时长，失败时使用 wav 大小做回退估算。 */
-export async function estimateAudioDurationMs(audioBlob: Blob): Promise<number> {
-  try {
-    const audioContext = new AudioContext()
-    const arrayBuffer = await audioBlob.arrayBuffer()
-    const audioBuffer = await audioContext.decodeAudioData(arrayBuffer)
-    const duration = audioBuffer.duration * 1000
-
-    await audioContext.close()
-
-    return Math.max(120, duration)
-  } catch (error) {
-    console.warn('无法精确获取音频时长，使用回退估算方法:', error)
-    const audioDataSize = Math.max(0, audioBlob.size - 44)
-    const estimatedDuration = (audioDataSize / 176400) * 1000
-    return Math.max(120, estimatedDuration)
-  }
+  const dataSize = Math.min(header.getUint32(40, true), wav.byteLength - headerSize)
+  return Math.max(minimumDurationMs, (dataSize / byteRate) * 1000)
 }
 
 /** 统计动作序列总时长，供仅动作播放和语音动作对齐使用。 */

@@ -1,4 +1,4 @@
-﻿import Store, { Schema } from 'electron-store'
+import Store, { Schema } from 'electron-store'
 import { app } from 'electron'
 import fs from 'fs'
 import os from 'os'
@@ -9,14 +9,11 @@ import { windowRegistry } from '../windows'
 
 import { AppConfig, AppSettings, AssistantConfigSettings } from '@shared/types/appConfig'
 import { resolveAppDataDir } from '../utils/pathResolve'
-import { setBaseUrl } from '@shared/api/request'
 
 // 配置项的默认值按命名空间分组定义，最后再合并为扁平 schema：
 // 存储仍保持扁平单对象（electron-store 单一 JSON），分组仅是代码组织方式，
 // 与 appConfig.ts 中 AppSettings / AssistantSettings 的分组一一对应。
 const appSchema: Schema<AppSettings> = {
-  baseUrl: { type: 'string', default: 'http://127.0.0.1:8001' },
-  kernelMode: { type: 'string', default: 'local', enum: ['local', 'api'] },
   autoStartOnBoot: { type: 'boolean', default: false },
   autoUpdate: { type: 'boolean', default: true },
   debugMode: { type: 'boolean', default: false },
@@ -51,8 +48,6 @@ const store = new Store({
   schema,
   cwd: appDataDir
 })
-
-setBaseUrl(getConfig('baseUrl'))
 
 function getConfig<K extends keyof AppConfig>(key: K): AppConfig[K] {
   return store.get(key) as AppConfig[K]
@@ -117,7 +112,6 @@ function setLinuxAutoStart(enabled: boolean): void {
 function setupConfigIPC(): void {
   // 监听配置更新并广播给所有可接收 IPC 的渲染进程
   store.onDidAnyChange(() => {
-    setBaseUrl(getConfig('baseUrl'))
     windowRegistry.broadcast(CHANNELS.CONFIG_CHANGED_EVENT, store.store)
   })
   // 提供 IPC 接口

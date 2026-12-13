@@ -39,7 +39,7 @@ withDefaults(defineProps<Props>(), {
   step: 1,
   disabled: false,
   showValue: true,
-  unit: '%',
+  unit: '%'
 })
 
 const emit = defineEmits<{

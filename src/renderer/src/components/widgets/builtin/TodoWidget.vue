@@ -400,7 +400,11 @@ onMounted(() => {
       case 'add_item': {
         const text = typeof params.text === 'string' ? params.text.trim() : ''
         if (!text) {
-          window.api.widgetApi.sendActionResult({ action_id, success: false, error: 'text 参数为空' })
+          window.api.widgetApi.sendActionResult({
+            action_id,
+            success: false,
+            error: 'text 参数为空'
+          })
           return
         }
         const todo: TodoItem = {

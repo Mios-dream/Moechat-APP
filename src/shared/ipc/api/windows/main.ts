@@ -3,7 +3,6 @@
  */
 
 import type { CommonApi } from '../base/common'
-import type { ws } from '../base/ws'
 import type { AppUpdate } from '../base/appUpdate'
 import type { KernelApi } from '../base/kernel'
 import type { AssistantApi } from '../base/assistant'
@@ -68,7 +67,6 @@ export interface MainWindowApi extends CommonApi, PetInteractionApi {
     showChatBox: () => void
   }
 
-  ws: ws
   appUpdate: AppUpdate
   kernel: KernelApi
   assistant: AssistantApi

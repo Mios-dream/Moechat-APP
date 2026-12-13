@@ -65,10 +65,8 @@ import PluginsView from './PluginManagerView.vue'
 import AssistantSpaceView from './AssistantSpaceView.vue'
 import SettingView from './SettingView.vue'
 
-import { NotificationService } from '../services/NotificationService'
 import AnimatedBackground from '../components/AnimatedBackground.vue'
 
-const notificationService = NotificationService.getInstance()
 const route = useRoute()
 const uiStore = useUIStore()
 
@@ -170,32 +168,7 @@ function applyRouteTab(tab: unknown): void {
   }
 }
 
-// 检查云端版本
-async function checkCloudVersion(): Promise<void> {
-  const result = await window.api.appUpdate.checkCloudVersion()
-  if (result.success) {
-    if (result.fullVersionMatch) {
-      console.log(`版本完全匹配: 当前版本 ${result.currentVersion}`)
-    } else if (result.isVersionMatch) {
-      console.log(
-        `主版本和次版本匹配: 当前版本 ${result.currentVersion}, 云端版本 ${result.cloudVersion}`
-      )
-    } else {
-      console.warn(
-        `客户端版本与服务端不兼容,当前版本 ${result.currentVersion}, 云端版本 ${result.cloudVersion}`
-      )
-      notificationService.warning({
-        message: '客户端版本与服务端不兼容,可能导致功能异常',
-        duration: 10000
-      })
-    }
-  } else {
-    console.error('检查云端版本失败,服务端连接失败')
-  }
-}
-
 onMounted(() => {
-  checkCloudVersion()
   applyRouteTab(route.query.tab)
 })
 </script>

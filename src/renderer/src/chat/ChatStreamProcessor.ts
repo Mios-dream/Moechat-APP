@@ -1,23 +1,18 @@
-import type { ChatResultMessage, ChatDoneMessage, ErrorMessage } from '@shared/types/ws'
+import type { ChatResultMessage, ChatDoneMessage, ErrorMessage } from '@shared/types/chatProtocol'
 import {
-  audioBase64ToBlob,
-  estimateAudioDurationMs,
+  getSpeechDurationMs,
   type ChatPlaybackSegment,
   type Live2DMotionStep
 } from './ChatPlaybackController'
 
 /**
- * WS 聊天结果消息处理器。
- *
- * 负责处理 WebSocket 推送的 chat:result / chat:done / error 消息，
- * 将统一格式的 chat:result 直接解析为可播放的 ChatPlaybackSegment，
- * 不再需要旧的 sentence_id 层面组装。
+ * 将聊天 IPC 事件交给播放控制器。
  */
 export class ChatStreamProcessor {
   /**
    * @param enqueue - 将同步完成的句子交给播放层
    * @param onComplete - 本轮回复完成回调，用于 ChatManager 保存最终回复历史
-   * @param onError - 服务端错误回调
+   * @param onError - 聊天错误回调
    */
   public constructor(
     private readonly enqueue: (segment: ChatPlaybackSegment) => void,
@@ -26,7 +21,7 @@ export class ChatStreamProcessor {
   ) {}
 
   /**
-   * 向处理器喂入一个 WS 消息。
+   * 处理一条聊天事件。
    *
    * - chat:result: 根据 content / extras 直接创建播放段
    * - chat:done: 触发完成回调
@@ -35,7 +30,7 @@ export class ChatStreamProcessor {
   public feed(data: ChatResultMessage | ChatDoneMessage | ErrorMessage): void {
     switch (data.type) {
       case 'chat:result':
-        void this.handleChatResult(data)
+        this.handleChatResult(data)
         return
 
       case 'chat:done':
@@ -49,7 +44,7 @@ export class ChatStreamProcessor {
   }
 
   /** 将 chat:result 解析为 ChatPlaybackSegment 并入队播放。 */
-  private async handleChatResult(data: ChatResultMessage): Promise<void> {
+  private handleChatResult(data: ChatResultMessage): void {
     // 无文本且无 extras 时跳过（理论上不会出现）
     if (data.content === null && !data.extras) return
 
@@ -61,8 +56,8 @@ export class ChatStreamProcessor {
 
     // 解析 extras.audio → audioBlob
     if (data.extras?.audio) {
-      segment.audioBlob = audioBase64ToBlob(data.extras.audio, 'audio/wav')
-      segment.audioDurationMs = await estimateAudioDurationMs(segment.audioBlob)
+      segment.audioBlob = new Blob([data.extras.audio], { type: 'audio/wav' })
+      segment.audioDurationMs = getSpeechDurationMs(data.extras.audio)
     }
 
     // 解析 extras.motion → motionSequence
@@ -73,7 +68,7 @@ export class ChatStreamProcessor {
           durationMs: motion.duration,
           fps: motion.fps,
           curves: motion.curves,
-          // 后端返回单个 expression 字符串，转为数组以兼容 Live2DMotionStep
+          // Live2DMotionStep 使用数组表示表情
           expression: motion.expression ? [motion.expression] : undefined
         }
       ]

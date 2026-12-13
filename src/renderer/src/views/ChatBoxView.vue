@@ -79,7 +79,12 @@
       >
         <font-awesome-icon icon="stop" />
       </button>
-      <button v-else class="send-btn" :disabled="!inputText.trim()" @click="handleSend">
+      <button
+        v-else
+        class="send-btn"
+        :disabled="!inputText.trim() && !selectedFiles.length"
+        @click="handleSend"
+      >
         <font-awesome-icon icon="paper-plane" />
       </button>
     </div>
@@ -111,7 +116,6 @@ import ChatTurnItem from '../components/ChatTurnItem.vue'
 import { normalizeContent } from '../chat/contentNormalizer'
 import { groupChatTurns } from '../chat/toolGrouping'
 import type { ChatMessage } from '../chat/ChatManager'
-import type { ContentPart } from '@shared/types/chat'
 import { AssistantInfo } from '@shared/types/assistantTypes.js'
 import { AssistantManager } from '@renderer/services/assistantManager.js'
 
@@ -127,9 +131,11 @@ const selectedFiles = ref<{ name: string; path: string }[]>([])
 const currentAssistant: Ref<AssistantInfo | null> = ref(null)
 const assistantManager = AssistantManager.getInstance()
 
-let removeClearHistory: () => void = () => {}
+let removeAssistantUpdated: () => void = () => {}
 let removeToolStatus: () => void = () => {}
 let removeHistoryChanged: () => void = () => {}
+let historyRequest = 0
+let mounted = false
 let elapsedTimer: ReturnType<typeof setInterval> | null = null
 
 /** 标准化消息列表中的 content 字段 */
@@ -179,33 +185,11 @@ function scrollToBottom(): void {
 /** 发送消息（含文本和已选文件） */
 async function handleSend(): Promise<void> {
   const text = inputText.value.trim()
-  if ((!text || loading.value) && selectedFiles.value.length === 0) return
+  if (loading.value || (!text && selectedFiles.value.length === 0)) return
 
   // 构建附件列表
   const attachments = selectedFiles.value.map((f) => ({ name: f.name, path: f.path }))
 
-  // 构建消息内容（含附件信息，用于乐观更新时直接显示）
-  // 使用与历史记录同步同样的 marker 标记格式，确保 normalizeContent 正确解析
-  let content: string | ContentPart[]
-  if (attachments.length > 0) {
-    const markers: string[] = []
-    if (text) markers.push(text)
-    const imgExts = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'svg', 'ico']
-    for (const file of selectedFiles.value) {
-      const ext = file.name.split('.').pop()?.toLowerCase() ?? ''
-      if (imgExts.includes(ext)) {
-        markers.push(`[图片: ${file.name}]`)
-      } else {
-        markers.push(`[文件: ${file.name}]`)
-      }
-    }
-    content = normalizeContent(markers.join('\n')) ?? []
-  } else {
-    content = text || ''
-  }
-
-  // 乐观更新：立即显示用户消息
-  messages.value.push({ kind: 'user', content })
   inputText.value = ''
   selectedFiles.value = []
   scrollToBottom()
@@ -217,10 +201,7 @@ async function handleSend(): Promise<void> {
 
   loading.value = true
   try {
-    const result = await window.api.chat.invokeChat({ text, attachments })
-    if (result.error) {
-      console.error('聊天请求失败:', result.error)
-    }
+    await window.api.chat.invokeChat({ text, attachments })
   } catch (err) {
     console.error('聊天请求失败:', err)
   } finally {
@@ -249,7 +230,6 @@ async function handleNewConversation(): Promise<void> {
     window.api.chat.cancelMessage({ text: '用户取消' })
     loading.value = false
   }
-  messages.value = []
   try {
     await window.api.chat.clearHistory()
   } catch (err) {
@@ -344,41 +324,50 @@ async function uploadImage(): Promise<void> {
   }
 }
 
-onMounted(async () => {
-  currentAssistant.value = await assistantManager.getCurrentAssistant()
-  // 从主进程获取聊天历史
+async function refreshHistory(): Promise<void> {
+  const request = ++historyRequest
   historyLoading.value = true
   try {
     const history = normalizeMessages(await window.api.chat.getHistory())
-    if (history.length > 0) {
+    if (request === historyRequest) {
       messages.value = history
       scrollToBottom()
     }
   } catch (error) {
     console.warn('获取聊天历史失败:', error)
   } finally {
-    historyLoading.value = false
+    if (request === historyRequest) historyLoading.value = false
   }
+}
 
-  // 监听清空历史事件（由其他窗口发起）
-  removeClearHistory = window.api.chat.onClearHistory(() => {
-    messages.value = []
-  })
-
-  // 监听聊天历史变更，重新从主进程拉取最新数据
-  removeHistoryChanged = window.api.chat.onHistoryChanged(async () => {
-    try {
-      const history = normalizeMessages(await window.api.chat.getHistory())
-      messages.value = history
-      scrollToBottom()
-    } catch (error) {
-      console.warn('同步聊天历史失败:', error)
+onMounted(async () => {
+  mounted = true
+  removeHistoryChanged = window.api.chat.onHistoryChanged(() => void refreshHistory())
+  let assistantUpdated = false
+  removeAssistantUpdated = window.api.assistant.onAssistantDataUpdated(
+    ({ currentAssistant: assistant }) => {
+      assistantUpdated = true
+      const changed = currentAssistant.value?.name !== assistant?.name
+      currentAssistant.value = assistant
+      if (!changed) return
+      messages.value = []
+      if (assistant) void refreshHistory()
+      else {
+        historyRequest++
+        historyLoading.value = false
+      }
     }
-  })
+  )
+  const assistant = await assistantManager.getCurrentAssistant()
+  if (!mounted || assistantUpdated) return
+  currentAssistant.value = assistant
+  if (assistant) await refreshHistory()
 })
 
 onUnmounted(() => {
-  removeClearHistory()
+  mounted = false
+  historyRequest++
+  removeAssistantUpdated()
   removeHistoryChanged()
   removeToolStatus()
   if (elapsedTimer) {

@@ -211,7 +211,11 @@ onMounted(async () => {
       case 'set_location': {
         const city = typeof params.city === 'string' ? params.city.trim() : ''
         if (!city) {
-          window.api.widgetApi.sendActionResult({ action_id, success: false, error: 'city 参数为空' })
+          window.api.widgetApi.sendActionResult({
+            action_id,
+            success: false,
+            error: 'city 参数为空'
+          })
           return
         }
         weatherQuery.value = city

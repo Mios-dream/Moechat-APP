@@ -35,7 +35,6 @@ export const utilityChannels = {
   /** 确认更新 */
   UPDATER_CONFIRM_UPDATE: defineInvoke('updater:confirm-update'),
   /** 检查云端版本 */
-  UPDATER_CHECK_CLOUD_VERSION: defineInvoke('updater:check-cloud-version'),
   /** 更新状态事件 */
   UPDATER_UPDATE_STATUS_EVENT: defineEvent('updater:update-status'),
   /** 更新进度事件 */
@@ -65,18 +64,5 @@ export const utilityChannels = {
   /** 获取天气 */
   WEATHER_FETCH: defineInvoke('weather:fetch'),
   /** 清除天气缓存 */
-  WEATHER_CLEAR_CACHE: defineInvoke('weather:clear-cache'),
-
-  /** 发送 WS 消息 */
-  WS_SEND: defineInvoke('ws:send'),
-  /** 建立 WS 连接 */
-  WS_CONNECT: defineInvoke('ws:connect'),
-  /** 断开 WS 连接 */
-  WS_DISCONNECT: defineInvoke('ws:disconnect'),
-  /** 查询 WS 状态 */
-  WS_STATUS: defineInvoke('ws:status'),
-  /** WS 消息推送 */
-  WS_MESSAGE_EVENT: defineEvent('ws:message'),
-  /** WS 状态变更 */
-  WS_STATUS_CHANGE_EVENT: defineEvent('ws:status-change')
+  WEATHER_CLEAR_CACHE: defineInvoke('weather:clear-cache')
 } as const

@@ -50,7 +50,10 @@
       </div>
       <div
         v-if="msgAttachments.length > 0"
-        :class="['cmi-attach', { 'cmi-attach-right': displayRole === 'user' || displayRole === 'tool' }]"
+        :class="[
+          'cmi-attach',
+          { 'cmi-attach-right': displayRole === 'user' || displayRole === 'tool' }
+        ]"
       >
         <div v-for="(att, aidx) in msgAttachments" :key="aidx" class="cmi-chip">
           <font-awesome-icon :icon="getAttachIcon(att)" class="cmi-chip-icon" />

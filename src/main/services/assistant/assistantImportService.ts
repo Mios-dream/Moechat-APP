@@ -2,7 +2,7 @@
  * 助手导入服务 - 负责角色包（zip 角色包 / 角色卡图片）的导入处理
  *
  * 职责：
- * - 从 zip 角色压缩包导入助手（校验、解析 info.yaml、上传后端、落库）
+ * - 从 zip 角色压缩包导入助手（校验、解析 info.yaml、解压、落库）
  * - 从角色卡图片中提取并解码隐藏的助手信息
  *
  * 通过构造注入的 AssistantImportContext 与助手数据核心交互
@@ -12,13 +12,12 @@
 
 import fs from 'fs'
 import path from 'path'
-import FormData from 'form-data'
 import StreamZip from 'node-stream-zip'
 import log from '@/utils/logger'
-import { request } from '@shared/api/request'
+import { readAssistantProfile } from './assistantProfile'
 import { AssistantBaseInfo, AssistantInfo } from '@shared/types/assistantTypes'
-import { detectZipNameEncoding } from '@/utils/zipUtils'
-import { parseYamlContent } from '@/utils/zipUtils'
+import { detectZipNameEncoding, extractZipEntries, parseYamlContent } from '@/utils/zipUtils'
+import { stringify } from 'yaml'
 import ImageMetadataExtractor from '@/utils/imageMetadataExtractor'
 
 /**
@@ -27,10 +26,9 @@ import ImageMetadataExtractor from '@/utils/imageMetadataExtractor'
 export interface AssistantImportContext {
   /** 根据名称从内存缓存中查找助手 */
   getAssistantInfo(name: string): AssistantInfo | null
-  /** 将助手信息持久化到本地磁盘 */
-  saveAssistantToLocal(assistant: AssistantInfo): void
+  resolveAssistantDir(name: string): string
   /** 导入成功后的登记回调（推入内存列表并广播更新） */
-  onImported(assistant: AssistantInfo): void
+  onImported(assistant: AssistantInfo): Promise<void>
 }
 
 /**
@@ -57,11 +55,11 @@ export class AssistantImportService {
    * 2. 自动探测 zip 条目名编码（UTF-8/GBK）
    * 3. 查找并解析 info.yaml 获取助手名称
    * 4. 检查助手是否已存在（防止重复导入）
-   * 5. 上传整个 zip 包到后端进行处理
-   * 6. 用后端返回的标准数据更新本地缓存
+   * 5. 解压到临时目录并提交至应用数据目录
+   * 6. 读取并登记导入后的助手
    *
    * @param zipPath - zip 压缩包的绝对路径
-   * @returns 成功返回 `{ success: true, data: AssistantInfo }`（包含后端处理后的完整助手信息），
+   * @returns 成功返回 `{ success: true, data: AssistantInfo }`，
    *          失败返回 `{ success: false, error: string }`
    */
   public async importAssistantFromZip(
@@ -105,81 +103,39 @@ export class AssistantImportService {
           return { success: false, error: `助手「${assistantName}」已存在` }
         }
 
-        // 上传整个 zip 压缩包到后端，并用后端返回的标准信息刷新本地缓存
-        const uploadResult = await this.uploadAssistantZipPackage(zipPath)
-        if (!uploadResult.success) {
-          return { success: false, error: uploadResult.error }
+        const target = this.ctx.resolveAssistantDir(assistantName)
+        if (fs.existsSync(target))
+          return { success: false, error: `助手「${assistantName}」已存在` }
+        fs.mkdirSync(path.dirname(target), { recursive: true })
+        const staging = fs.mkdtempSync(path.join(path.dirname(target), '.import-'))
+        let committed = false
+        try {
+          const packageRoot = path.posix.dirname(infoEntry.name)
+          await extractZipEntries(zip, entries, packageRoot === '.' ? '' : packageRoot, staging)
+          fs.writeFileSync(
+            path.join(staging, 'info.yaml'),
+            stringify({ ...assistantInfo, name: assistantName })
+          )
+          fs.renameSync(staging, target)
+          committed = true
+          const imported = readAssistantProfile(target, assistantName)
+          if (!imported) throw new Error('角色包配置无效')
+          await this.ctx.onImported(imported)
+          return { success: true, data: imported }
+        } catch (error) {
+          if (committed) {
+            fs.renameSync(target, staging)
+          }
+          throw error
+        } finally {
+          fs.rmSync(staging, { recursive: true, force: true })
         }
-
-        // 持久化到本地并登记到助手列表
-        this.ctx.saveAssistantToLocal(uploadResult.data)
-        this.ctx.onImported(uploadResult.data)
-
-        return { success: true, data: uploadResult.data }
       } finally {
         await zip.close()
       }
     } catch (error) {
       log.error('导入 zip 角色包失败:', error)
       return { success: false, error: (error as Error).message }
-    }
-  }
-
-  /**
-   * 上传整个助手 zip 压缩包到后端进行导入处理。
-   *
-   * 后端会负责解压 zip 包、解析 info.yaml、创建助手目录结构、
-   * 生成标准的 AssistantInfo 数据等操作。
-   *
-   * @param zipPath - zip 压缩包的绝对路径
-   * @returns 成功返回 `{ success: true, data: AssistantInfo }`（后端返回的完整助手信息），
-   *          失败返回 `{ success: false, error: string }`（包含后端返回的详细错误信息）
-   */
-  private async uploadAssistantZipPackage(
-    zipPath: string
-  ): Promise<{ success: true; data: AssistantInfo } | { success: false; error: string }> {
-    try {
-      const zipStat = fs.statSync(zipPath)
-
-      log.info(`[AssistantZipImport] start zipSizeMB=${(zipStat.size / 1024 / 1024).toFixed(2)}`)
-
-      const formData = new FormData()
-      formData.append('assistant_zip', fs.createReadStream(zipPath), {
-        filename: path.basename(zipPath),
-        knownLength: zipStat.size,
-        contentType: 'application/zip'
-      })
-
-      const headers = formData.getHeaders()
-      const contentLength = await new Promise<number | null>((resolve) => {
-        formData.getLength((err, length) => {
-          if (err) {
-            resolve(null)
-            return
-          }
-          resolve(length)
-        })
-      })
-
-      if (contentLength !== null) {
-        headers['Content-Length'] = String(contentLength)
-      }
-
-      const response = await request.post('/api/assistant/import-from-zip', formData, {
-        headers,
-        timeout: 0,
-        maxBodyLength: Infinity,
-        maxContentLength: Infinity
-      })
-
-      log.info(`[AssistantZipImport] success`)
-      return { success: true, data: response.data.data }
-    } catch (error) {
-      const axiosError = error as { response?: { data?: { detail?: string } }; message?: string }
-      const message =
-        axiosError.response?.data?.detail || axiosError.message || '上传助手压缩包失败'
-      log.error(`[AssistantZipImport] failed: ${message}`)
-      return { success: false, error: message }
     }
   }
 

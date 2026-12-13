@@ -4,6 +4,7 @@
  */
 
 import type { ChatMessage } from '@shared/types/chat'
+import type { ChatCommand, ChatEvent } from '@shared/types/chatProtocol'
 /** 聊天调用请求（IPC invoke，携带原始附件路径，非 base64） */
 export interface ChatInvokeRequest {
   text: string
@@ -21,26 +22,21 @@ export interface InvokeRequestData {
 export interface InvokeResultData {
   requestId: string
   success: boolean
-  reply?: string
-  history?: ChatMessage[]
   error?: string
 }
 
 /** ChatBox 窗口得到的调用结果 */
 export interface ChatInvokeResult {
   success: boolean
-  reply?: string
-  history?: ChatMessage[]
-  error?: string
 }
 
 export interface ChatApi {
+  sendCommand: (command: ChatCommand) => Promise<void>
+  onEvent: (callback: (event: ChatEvent) => void) => () => void
   // ─── 命令（renderer → main，单向 fire-and-forget） ───
 
   /** 取消当前聊天 */
   cancelMessage: (data?: { text: string }) => void
-  /** 唤醒词检测 */
-  wakewordDetected: (keyword: string) => void
   /** 助理窗口返回聊天调用结果给主进程 */
   sendInvokeResult: (data: InvokeResultData) => void
 
@@ -50,13 +46,7 @@ export interface ChatApi {
   invokeChat: (msg: ChatInvokeRequest) => Promise<ChatInvokeResult>
   /** 获取聊天历史 */
   getHistory: () => Promise<ChatMessage[]>
-  /** 追加一条消息到历史 */
-  appendMessage: (message: ChatMessage) => Promise<void>
-  /** 删除最后一条消息（发送失败回滚） */
-  popHistory: () => Promise<void>
-  /** 替换全部历史（远端同步后覆盖） */
-  replaceHistory: (messages: ChatMessage[]) => Promise<void>
-  /** 清空聊天历史（本地 + 云端） */
+  /** 清空聊天历史 */
   clearHistory: () => Promise<void>
 
   // ─── 事件监听（main → renderer，返回清理函数） ───
@@ -67,8 +57,6 @@ export interface ChatApi {
   onClearHistory: (callback: () => void) => () => void
   /** 监听聊天历史变更 */
   onHistoryChanged: (callback: () => void) => () => void
-  /** 监听唤醒词检测 */
-  onWakewordDetected: (callback: (wakeword: string) => void) => () => void
-  /** 监听主进程转发的聊天调用请求（仅助理窗口使用） */
+  /** 监听主进程转发到当前播放窗口的聊天调用请求 */
   onInvokeRequest: (callback: (data: InvokeRequestData) => void) => () => void
 }

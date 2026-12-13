@@ -7,13 +7,8 @@ import fs from 'fs'
  * 获取渲染进程页面地址（开发 / 生产 统一）
  */
 function getAppUrl(): string {
-  if (!app.isPackaged) {
-    // 开发环境 → 加载 Vite 本地服务
-    return 'http://localhost:5173/'
-  } else {
-    // 生产环境 → 从打包后的资源加载
-    return path.join(app.getAppPath(), 'out', 'renderer', 'index.html')
-  }
+  const devUrl = !app.isPackaged && process.env.ELECTRON_RENDERER_URL
+  return devUrl || path.join(app.getAppPath(), 'out', 'renderer', 'index.html')
 }
 
 /**
@@ -42,7 +37,10 @@ function isDevelopment(): boolean {
  *   不可写时回退到 userData。
  */
 function resolveAppDataDir(): string {
-  const appDataDir = path.join(path.dirname(app.getPath('exe')), 'appData')
+  if (app.isPackaged && process.platform === 'darwin')
+    return path.join(app.getPath('userData'), 'appData')
+  const applicationDir = app.isPackaged ? path.dirname(app.getPath('exe')) : app.getAppPath()
+  const appDataDir = path.join(applicationDir, 'appData')
 
   try {
     fs.mkdirSync(appDataDir, { recursive: true })
@@ -61,6 +59,31 @@ function resolveLogDir(): string {
   const preferredLogDir = path.join(resolveAppDataDir(), 'logs')
   fs.mkdirSync(preferredLogDir, { recursive: true })
   return preferredLogDir
+}
+
+export function resolveRuntimeDir(): string {
+  return path.join(resolveAppDataDir(), 'kernel', 'runtime')
+}
+
+export function resolveBundledRuntimeDir(): string {
+  const resources = app.isPackaged
+    ? process.resourcesPath
+    : path.join(app.getAppPath(), 'resources')
+  return path.join(resources, 'runtime')
+}
+
+export function resolveAssistantDataDir(): string {
+  return path.join(resolveRuntimeDir(), 'data', 'agents')
+}
+
+export function resolveAppResourcePath(relativePath: string): string {
+  const normalized = relativePath.replace(/^[/\\]+/, '').replaceAll('\\', '/')
+  const assistant = normalized.startsWith('assistants/')
+  const root = assistant ? resolveAssistantDataDir() : app.getPath('userData')
+  const file = assistant ? normalized.slice('assistants/'.length) : normalized
+  const target = path.resolve(root, file)
+  if (!target.startsWith(root + path.sep)) throw new Error('应用资源路径无效')
+  return target
 }
 
 export { getAppUrl, getPreloadPath, isDevelopment, resolveAppDataDir, resolveLogDir }

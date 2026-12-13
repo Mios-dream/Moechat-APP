@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 主窗口 API 构建函数
  */
 
@@ -8,7 +8,6 @@ import { ipc } from './builders/ipc'
 import { assistantApi } from './builders/assistantApi'
 import { chatApi } from './builders/chatApi'
 import { systemApi } from './builders/systemApi'
-import { wsApi } from './builders/wsApi'
 import { petApi } from './builders/petApi'
 import { CHANNELS } from '@shared/ipc/channels'
 import type { MainWindowApi } from '@shared/ipc/api'
@@ -40,8 +39,7 @@ export function buildMainWindowApi(): MainWindowApi {
       onStatus: (callback: (msg: string) => void) =>
         ipc.on(CHANNELS.UPDATER_UPDATE_STATUS_EVENT, callback),
       onProgress: (callback: (percent: number) => void) =>
-        ipc.on(CHANNELS.UPDATER_UPDATE_PROGRESS_EVENT, callback),
-      checkCloudVersion: () => ipcRenderer.invoke(CHANNELS.UPDATER_CHECK_CLOUD_VERSION)
+        ipc.on(CHANNELS.UPDATER_UPDATE_PROGRESS_EVENT, callback)
     },
 
     onboarding: {
@@ -88,7 +86,6 @@ export function buildMainWindowApi(): MainWindowApi {
     kernel: kernelApi,
     assistant: assistantApi,
     chat: chatApi,
-    system: systemApi,
-    ws: wsApi
+    system: systemApi
   }
 }

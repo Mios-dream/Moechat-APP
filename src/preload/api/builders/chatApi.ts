@@ -13,12 +13,11 @@ import type { ChatApi } from '@shared/ipc/api/base/chat'
 
 /** 构建统一的聊天服务 API 对象 */
 export const chatApi: ChatApi = {
+  sendCommand: (command) => ipcRenderer.invoke(CHANNELS.CHAT_COMMAND, command),
+  onEvent: (callback) => ipc.on(CHANNELS.CHAT_EVENT, callback),
   // ─── 命令（单向 fire-and-forget） ───
   cancelMessage: (data) => {
     ipcRenderer.send(CHANNELS.CANCEL_MESSAGE, data)
-  },
-  wakewordDetected: (keyword) => {
-    ipcRenderer.send(CHANNELS.WAKEWORD_DETECTED, keyword)
   },
   sendInvokeResult: (data) => {
     ipcRenderer.send(CHANNELS.CHAT_INVOKE_RESULT, data)
@@ -27,15 +26,11 @@ export const chatApi: ChatApi = {
   // ─── 请求-响应（双向 invoke） ───
   invokeChat: (msg) => ipcRenderer.invoke(CHANNELS.CHAT_INVOKE, msg),
   getHistory: () => ipcRenderer.invoke(CHANNELS.GET_HISTORY),
-  appendMessage: (message) => ipcRenderer.invoke(CHANNELS.APPEND_MESSAGE, message),
-  popHistory: () => ipcRenderer.invoke(CHANNELS.POP_HISTORY),
-  replaceHistory: (messages) => ipcRenderer.invoke(CHANNELS.REPLACE_HISTORY, messages),
   clearHistory: () => ipcRenderer.invoke(CHANNELS.CLEAR_HISTORY),
 
   // ─── 事件监听（main → renderer） ───
   onCancelMessage: (callback) => ipc.on(CHANNELS.CHATBOX_CANCEL_MESSAGE_EVENT, callback),
   onClearHistory: (callback) => ipc.on(CHANNELS.CHAT_HISTORY_CLEARED_EVENT, callback),
   onHistoryChanged: (callback) => ipc.on(CHANNELS.CHAT_HISTORY_CHANGED_EVENT, callback),
-  onWakewordDetected: (callback) => ipc.on(CHANNELS.CHATBOX_WAKEWORD_DETECTED_EVENT, callback),
   onInvokeRequest: (callback) => ipc.on(CHANNELS.CHAT_INVOKE_REQUEST_EVENT, callback)
 }
