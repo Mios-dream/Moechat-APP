@@ -31,7 +31,7 @@ class MessageTips {
   }
   private readonly closingBrackets = new Set(Object.values(this.bracketPairs))
 
-  public setRenderCallback(cb: RenderCallback): void {
+  public setRenderCallback(cb: RenderCallback | null): void {
     this.renderCallback = cb
   }
 

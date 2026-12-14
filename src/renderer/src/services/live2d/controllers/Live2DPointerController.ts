@@ -451,6 +451,7 @@ export class Live2DPointerController {
     const cssY = event.clientY - rect.top
     const partName = getBodyPartAtPosition(model, cssX, cssY) as Live2DPartName | null
     if (partName) ports.emitPart(partName)
+    else if (canvas.dataset.room !== undefined) ports.emitPart('body')
   }
 
   /**

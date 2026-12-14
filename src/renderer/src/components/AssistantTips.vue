@@ -16,7 +16,7 @@
 </template>
 
 <script setup lang="ts">
-import { onActivated, onMounted, ref } from 'vue'
+import { onActivated, onMounted, onUnmounted, ref } from 'vue'
 import { ChatManager } from '../chat/ChatManager'
 import type { CharRenderData } from '../services/MessageTips'
 
@@ -43,9 +43,14 @@ function getCharStyle(char: CharRenderData): Record<string, string> {
   }
 }
 
+let unbind: (() => void) | undefined
+onUnmounted(() => {
+  unbind?.()
+  if (hideTimer) clearTimeout(hideTimer)
+})
 function bindTipsElement(): void {
   if (tipsElementRef.value) {
-    chatService.initializeMessageTips(tipsElementRef.value, onRender)
+    unbind = chatService.initializeMessageTips(tipsElementRef.value, onRender)
   }
 }
 
@@ -78,7 +83,7 @@ onMounted(bindTipsElement)
 onActivated(bindTipsElement)
 
 defineProps<{
-  isActive: boolean
+  isActive?: boolean
   fontSize?: string
 }>()
 </script>

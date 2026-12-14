@@ -81,21 +81,14 @@ export function setupAssistantServerIPC(): void {
   /**
    * 添加助手
    */
-  registerHandle(
-    CHANNELS.ASSISTANT_ADD,
-    async (event, assistantData, options?: { assetTypes?: string[] }) => {
-      return await assistantService.addAssistant(
-        assistantData,
-        (progress) => {
-          event.sender.send(CHANNELS.ASSISTANT_UPLOAD_PROGRESS_EVENT, {
-            assistantName: assistantData.name,
-            progress
-          })
-        },
-        options?.assetTypes
-      )
-    }
-  )
+  registerHandle(CHANNELS.ASSISTANT_ADD, async (event, assistantData) => {
+    return await assistantService.addAssistant(assistantData, (progress) => {
+      event.sender.send(CHANNELS.ASSISTANT_UPLOAD_PROGRESS_EVENT, {
+        assistantName: assistantData.name,
+        progress
+      })
+    })
+  })
 
   /**
    * 更新助手信息
@@ -111,8 +104,7 @@ export function setupAssistantServerIPC(): void {
             assistantName: assistantData.name,
             progress
           })
-        },
-        options?.assetTypes
+        }
       )
     }
   )

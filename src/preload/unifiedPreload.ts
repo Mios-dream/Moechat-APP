@@ -53,6 +53,7 @@ if (['main', 'assistant', 'chatBox', 'assistantSettings'].includes(windowType)) 
     synthesize: (text) => ipcRenderer.invoke(CHANNELS.DESKTOP_SYNTHESIZE, text),
     listVoicePresets: () => ipcRenderer.invoke(CHANNELS.DESKTOP_VOICE_PRESETS),
     readDiary: (query) => ipcRenderer.invoke(CHANNELS.DESKTOP_READ_DIARY, query),
+    saveDiaryNote: (note) => ipcRenderer.invoke(CHANNELS.DESKTOP_SAVE_DIARY_NOTE, note),
     inspectWorldbook: (action) => ipcRenderer.invoke(CHANNELS.DESKTOP_WORLDBOOK, action),
     openVoice: () => ipcRenderer.invoke(CHANNELS.DESKTOP_VOICE_OPEN),
     closeVoice: () => ipcRenderer.send(CHANNELS.DESKTOP_VOICE_CLOSE),

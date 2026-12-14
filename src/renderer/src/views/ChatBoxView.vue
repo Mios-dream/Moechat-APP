@@ -3,8 +3,8 @@
     <!-- 顶部标题栏：拖拽区域 + 窗口控制 -->
     <div class="title-bar">
       <div class="title-left">
-        <div class="title-avatar" />
-        <span class="title-greeting">工具栏</span>
+        <img class="title-avatar" :src="avatarUrl" alt="" @error="avatarFailed = true" />
+        <span class="title-greeting">{{ assistantName }}</span>
       </div>
       <div class="title-right">
         <button class="title-btn" title="置顶" :class="{ pinned: isPinned }" @click="togglePin">
@@ -49,6 +49,11 @@
       </div>
     </div>
 
+    <div v-if="sendError" class="chat-error" role="alert">
+      <span :title="sendError">{{ sendError }}</span>
+      <button @click="windowApi.assistant.openModelSettings()">模型设置</button>
+      <button aria-label="关闭提示" @click="sendError = ''">×</button>
+    </div>
     <!-- 消息输入区域：紧贴消息区底部 -->
     <div class="chat-input-area">
       <!-- 已选文件预览栏 -->
@@ -68,7 +73,7 @@
         placeholder="输入消息..."
         :disabled="loading"
         rows="1"
-        @keydown.enter.prevent="handleSend"
+        @keydown.enter.exact="submitOnEnter"
         @input="autoResize"
       />
       <button
@@ -119,6 +124,10 @@ import type { ChatMessage } from '../chat/ChatManager'
 import { AssistantInfo } from '@shared/types/assistantTypes.js'
 import { AssistantManager } from '@renderer/services/assistantManager.js'
 
+import fallbackAvatar from '../assets/images/assistant_avatar_medium.png'
+const windowApi = window.api
+const avatarFailed = ref(false)
+const sendError = ref('')
 const messagesRef = ref<HTMLElement | null>(null)
 const inputRef = ref<HTMLTextAreaElement | null>(null)
 
@@ -149,10 +158,10 @@ function normalizeMessages(raw: ChatMessage[]): ChatMessage[] {
 /** 展示项：普通消息或合并后的工具组（分组规则统一由 chat/toolGrouping 提供） */
 
 const avatarUrl = computed(() => {
-  if (currentAssistant.value?.avatar) {
+  if (!avatarFailed.value && currentAssistant.value?.avatar) {
     return 'app-resource://' + currentAssistant.value.avatar
   }
-  return '../assets/images/assistant_avatar_small.png'
+  return fallbackAvatar
 })
 
 const assistantName = computed(() => currentAssistant.value?.name ?? '助手')
@@ -182,12 +191,20 @@ function scrollToBottom(): void {
   })
 }
 
+function submitOnEnter(event: KeyboardEvent): void {
+  if (event.isComposing || event.keyCode === 229) return
+  event.preventDefault()
+  void handleSend()
+}
+
 /** 发送消息（含文本和已选文件） */
 async function handleSend(): Promise<void> {
   const text = inputText.value.trim()
   if (loading.value || (!text && selectedFiles.value.length === 0)) return
 
   // 构建附件列表
+  const name = assistantName.value
+  sendError.value = ''
   const attachments = selectedFiles.value.map((f) => ({ name: f.name, path: f.path }))
 
   inputText.value = ''
@@ -203,7 +220,15 @@ async function handleSend(): Promise<void> {
   try {
     await window.api.chat.invokeChat({ text, attachments })
   } catch (err) {
-    console.error('聊天请求失败:', err)
+    if (name !== assistantName.value) return
+    const reason = String((err as Error).message).replace(/^.*?Error: (?:Error: )?/, '')
+    if (!/取消|用户中断/.test(reason)) {
+      sendError.value = reason.includes('No available window')
+        ? '请先打开助手空间或显示桌宠'
+        : reason
+      inputText.value = text
+      selectedFiles.value = attachments
+    }
   } finally {
     loading.value = false
   }
@@ -225,6 +250,9 @@ function autoResize(): void {
 
 /** 新建对话：中断当前对话、清空本地历史并通知主进程同步清空 */
 async function handleNewConversation(): Promise<void> {
+  if (!window.confirm('新建对话会清空与' + assistantName.value + '的全部聊天记录，确定继续吗？'))
+    return
+  sendError.value = ''
   // 如果有进行中的回复，先取消
   if (loading.value) {
     window.api.chat.cancelMessage({ text: '用户取消' })
@@ -350,6 +378,10 @@ onMounted(async () => {
       const changed = currentAssistant.value?.name !== assistant?.name
       currentAssistant.value = assistant
       if (!changed) return
+      avatarFailed.value = false
+      sendError.value = ''
+      inputText.value = ''
+      selectedFiles.value = []
       messages.value = []
       if (assistant) void refreshHistory()
       else {
@@ -389,8 +421,7 @@ onUnmounted(() => {
   overflow: hidden;
   outline: none;
   border-radius: 14px;
-  background: linear-gradient(155deg, rgba(255, 255, 255, 0.93) 0%, rgba(255, 255, 255, 0.9) 100%);
-  backdrop-filter: blur(14px);
+  background: #fff;
   border: 2px solid var(--theme-color-shadow);
 }
 
@@ -420,12 +451,39 @@ onUnmounted(() => {
 .title-avatar {
   width: 30px;
   height: 30px;
-  background-image: url('../assets/images/momona_icon.png');
+  object-fit: cover;
+  border-radius: 50%;
+  background: #ffedf3;
   background-size: cover;
   background-position: center;
   flex-shrink: 0;
 }
 
+.chat-error {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  background: #fff1f4;
+  color: #9e4262;
+  padding: 5px 10px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
+.chat-error span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.chat-error button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border: 0;
+  background: white;
+  border-radius: 5px;
+  padding: 3px 6px;
+}
 .title-greeting {
   font-size: 14px;
   color: #6f2b43;

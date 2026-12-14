@@ -59,7 +59,7 @@ class ChatManager {
   /** 当前交互事件的图标配置，用于在台词板末尾显示对应图标。 */
   private currentInteractionIcon?: { path: string }
   /** 当前聊天请求的 resolve 函数，chat:done 时调用。 */
-  private chatDoneResolve: ((value: boolean) => void) | null = null
+  private chatDoneResolve: ((value: boolean, reply?: string) => void) | null = null
   /** 当前聊天请求的 reject 函数，chat:error 或中断时调用。 */
   private chatDoneReject: ((reason: unknown) => void) | null = null
   /** 当前交互请求的 resolve 函数，chat:done 时调用。 */
@@ -124,8 +124,9 @@ class ChatManager {
   public initializeMessageTips(
     _element: HTMLElement,
     renderCallback: Parameters<MessageTips['setRenderCallback']>[0]
-  ): void {
+  ): () => void {
     this.messageTips.setRenderCallback(renderCallback)
+    return () => this.messageTips.setRenderCallback(null)
   }
 
   /** 获取当前助手的聊天历史（从主进程）。 */
@@ -189,7 +190,8 @@ class ChatManager {
   public async chat(
     message: string,
     isSleepMode: boolean = false,
-    attachments?: { name: string; path: string }[]
+    attachments?: { name: string; path: string }[],
+    onReply?: (reply: string) => void
   ): Promise<boolean> {
     if ((!message || !message.trim()) && (!attachments || attachments.length === 0)) {
       return false
@@ -240,7 +242,8 @@ class ChatManager {
     return new Promise<boolean>((resolve, reject) => {
       try {
         // 在 chat:done 时 resolve 当前 Promise，并清理回调引用
-        this.chatDoneResolve = (value: boolean) => {
+        this.chatDoneResolve = (value: boolean, reply?: string) => {
+          if (value) onReply?.(reply || '')
           this.isChatting = false
           this.chatDoneResolve = null
           this.chatDoneReject = null
@@ -462,7 +465,7 @@ class ChatManager {
    */
   private resolveChatDonePromise(fullText: string): void {
     if (this.chatDoneResolve) {
-      this.chatDoneResolve(true)
+      this.chatDoneResolve(true, fullText)
     }
     if (this.interactionDoneResolve) {
       this.interactionDoneResolve(fullText || null)

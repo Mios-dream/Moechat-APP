@@ -44,7 +44,11 @@ if (!app.requestSingleInstanceLock()) app.exit(0)
 
 app.on('second-instance', () => {
   const window = windowRegistry.getWindowByType('main')
-  if (window?.isMinimized()) window.restore()
+  if (!window) {
+    void createWindow(mainWindowConfig, { showImmediately: true })
+    return
+  }
+  if (window.isMinimized()) window.restore()
   window?.show()
   window?.focus()
 })

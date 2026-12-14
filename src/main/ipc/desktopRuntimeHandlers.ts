@@ -5,7 +5,9 @@ import {
   type WebContents
 } from 'electron'
 import { CHANNELS } from '@shared/ipc/channels'
+import { diaryLoveThreshold } from '@shared/types/desktopRuntime'
 import type {
+  DiaryNote,
   DiaryQuery,
   TextCompletionMessage,
   UpdateRuntimeConfigResult,
@@ -22,7 +24,7 @@ import {
   resolveRuntimeDir
 } from '../utils/pathResolve'
 import { AssistantService } from '../services/assistant/assistantService'
-import { readAssistantDiary } from '../services/assistant/assistantDiary'
+import { readAssistantDiary, saveAssistantDiaryNote } from '../services/assistant/assistantDiary'
 import { completeText, type LlmConfig } from '../services/chat/llmClient'
 import { synthesizeSpeech } from '../services/chat/speechService'
 import { localInference } from '../services/chat/localInference'
@@ -137,7 +139,18 @@ export function setupDesktopRuntimeIPC(): void {
     requireRuntimeWindow(event)
     const assistant = AssistantService.getInstance().getCurrentAssistant()
     if (!assistant) throw new Error('当前没有加载助手')
-    return readAssistantDiary(resolveAssistantDataDir(), assistant.name, query)
+    return readAssistantDiary(
+      resolveAssistantDataDir(),
+      assistant.name,
+      query,
+      assistant.userState.love > diaryLoveThreshold
+    )
+  })
+  registerHandle(CHANNELS.DESKTOP_SAVE_DIARY_NOTE, (event, note: DiaryNote) => {
+    requireRuntimeWindow(event)
+    const assistant = AssistantService.getInstance().getCurrentAssistant()
+    if (!assistant) throw new Error('当前没有加载助手')
+    return saveAssistantDiaryNote(resolveAssistantDataDir(), assistant.name, note)
   })
   registerHandle(CHANNELS.DESKTOP_WORLDBOOK, (event, action: unknown) => {
     requireRuntimeWindow(event)

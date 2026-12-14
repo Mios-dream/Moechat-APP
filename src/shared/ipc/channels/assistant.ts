@@ -12,6 +12,10 @@ import { defineInvoke, defineSend, defineEvent } from './helpers'
 export const assistantChannels = {
   /** 打开助手窗口 */
   ASSISTANT_CREATE: defineSend('assistant:create'),
+  ASSISTANT_OPEN_MODEL_SETTINGS: defineSend('assistant:open-model-settings'),
+  ASSISTANT_MODEL_SETTINGS_EVENT: defineEvent('assistant:model-settings'),
+  /** 房间切换与桌宠交接 */
+  ASSISTANT_ROOM: defineSend('assistant:room'),
   /** 关闭助手窗口 */
   ASSISTANT_CLOSE: defineSend('assistant:close'),
   /** 隐藏助手窗口 */

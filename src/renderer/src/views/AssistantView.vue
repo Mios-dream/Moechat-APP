@@ -157,6 +157,7 @@ async function toggleQuietMode(): Promise<void> {
 
 function closeAssistant(): void {
   hideContextMenu()
+  void configStore.updateConfig('assistantEnabled', false)
   window.api.assistant.closeAssistant()
 }
 

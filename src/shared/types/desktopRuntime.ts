@@ -18,7 +18,18 @@ export interface VoicePreset {
   config: { textLang: string; promptText: string; promptLang: string }
 }
 
+export const diaryLoveThreshold = 30
+export type DiaryKind = 'diary' | 'note'
+
+export interface DiaryNote {
+  assistant: string
+  /** The local calendar date on which the interaction began, even if saved after midnight. */
+  day: string
+  content: string
+}
+
 export interface DiaryQuery {
+  kind?: DiaryKind
   limit?: number
   offset?: number
   startDay?: string
@@ -26,6 +37,7 @@ export interface DiaryQuery {
 }
 
 export interface DiaryRecord {
+  kind: DiaryKind
   day: string
   summary: string
   facts: string
@@ -58,6 +70,7 @@ export interface DesktopRuntimeApi {
   synthesize(text: string): Promise<ArrayBuffer | null>
   listVoicePresets(): Promise<VoicePreset[]>
   readDiary(query?: DiaryQuery): Promise<DiaryPage>
+  saveDiaryNote(note: DiaryNote): Promise<{ created: boolean }>
   inspectWorldbook(action: 'status' | 'rebuild'): Promise<WorldbookStatus>
   openVoice(): Promise<void>
   closeVoice(): void

@@ -1,3 +1,4 @@
+import { startAutoService } from '../services/autoService'
 import { CHANNELS } from '@shared/ipc/channels'
 import { registerHandle } from '../utils/registerIpcHandler'
 import { OnboardingProfile } from '@shared/types/onboarding'
@@ -18,7 +19,9 @@ export function setupOnboardingIPC(): void {
   })
 
   registerHandle(CHANNELS.ONBOARDING_MARK_COMPLETED, async () => {
-    return onboardingStore.markCompleted()
+    const state = onboardingStore.markCompleted()
+    await startAutoService()
+    return state
   })
 
   registerHandle(CHANNELS.ONBOARDING_RESET, async () => {

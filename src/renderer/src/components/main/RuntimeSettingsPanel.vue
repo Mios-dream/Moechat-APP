@@ -1,12 +1,16 @@
 <template>
   <div class="runtime-settings">
-    <section class="runtime-section" aria-labelledby="model-services-heading">
-      <h2 id="model-services-heading">模型服务</h2>
+    <section v-if="section === 'model'" class="runtime-section">
       <div class="model-columns">
         <section v-for="model in models" :key="model.key" class="model-column">
           <header>
-            <h3>{{ model.label }}</h3>
-            <p>{{ model.description }}</p>
+            <span class="model-icon"
+              ><FontAwesomeIcon :icon="model.key === 'ChatLLM' ? faComments : faBookOpen"
+            /></span>
+            <div>
+              <h3>{{ model.label }}</h3>
+              <p>{{ model.description }}</p>
+            </div>
           </header>
           <div class="field-grid">
             <SimpleInput
@@ -26,14 +30,25 @@
               update-on-input
               :placeholder="model.example"
             />
-            <SimpleInput
-              :id="`${model.key}-key`"
-              v-model="localConfig[model.key].key"
-              label="API Key"
-              themed
-              update-on-input
-              placeholder="输入密钥"
-            />
+            <div class="key-field">
+              <SimpleInput
+                :id="`${model.key}-key`"
+                v-model="localConfig[model.key].key"
+                :type="showKey[model.key] ? 'text' : 'password'"
+                label="API Key"
+                themed
+                update-on-input
+                placeholder="输入密钥"
+              />
+              <button
+                type="button"
+                :aria-label="(showKey[model.key] ? '隐藏' : '显示') + model.label + '密钥'"
+                :title="showKey[model.key] ? '隐藏密钥' : '显示密钥'"
+                @click="showKey[model.key] = !showKey[model.key]"
+              >
+                <FontAwesomeIcon :icon="showKey[model.key] ? faEyeSlash : faEye" />
+              </button>
+            </div>
             <div class="toggle-row wide-field">
               <div>
                 <label :for="`${model.key}-thinking`">思考模式</label>
@@ -48,13 +63,10 @@
           </div>
         </section>
       </div>
+      <p class="runtime-status">填写兼容 OpenAI 的服务地址，无需附加 /chat/completions。</p>
     </section>
 
-    <section class="runtime-section">
-      <header class="runtime-section-header">
-        <h2>语音合成</h2>
-        <p>设置将在下次合成时生效</p>
-      </header>
+    <section v-else-if="section === 'voice'" class="runtime-section">
       <div v-if="localConfig.TTS.genie" class="runtime-groups">
         <div class="runtime-group">
           <h3>模型资源</h3>
@@ -120,22 +132,18 @@
             />
           </div>
         </div>
+        <p class="runtime-status">配置保存后将在下次合成时生效。</p>
       </div>
       <p v-else class="runtime-status">当前未配置 Genie‑TTS。</p>
     </section>
 
-    <section class="runtime-section">
-      <header class="runtime-section-header">
-        <h2>世界书</h2>
-        <p>管理资料抽取和本地索引</p>
-      </header>
+    <section v-else class="runtime-section">
+      <h3>资料抽取与本地索引</h3>
       <div class="worldbook-body">
         <div class="toggle-row">
           <div>
             <label for="worldbook-extraction">抽取实体、概念和关系</label>
-            <p id="worldbook-extraction-description">
-              启用后会将资料片段发送给配置的通用模型。索引文件位于 data/worldbook。
-            </p>
+            <p id="worldbook-extraction-description">启用后会将资料片段发送给配置的通用模型。</p>
           </div>
           <ToggleSwitch
             id="worldbook-extraction"
@@ -143,14 +151,27 @@
             described-by="worldbook-extraction-description"
           />
         </div>
+        <div class="runtime-group">
+          <h3>更新资料</h3>
+          <p class="runtime-status">
+            将 UTF-8 编码的 Markdown 或 TXT 文件放入
+            <code>data/worldbook/raw</code>，然后重建索引。每个文件最大 4 MiB。
+          </p>
+        </div>
         <div class="maintenance-actions">
           <RoundedButton :disabled="worldbookBusy" @click="maintainWorldbook(false)">
             查看索引
           </RoundedButton>
-          <RoundedButton :disabled="worldbookBusy" @click="maintainWorldbook(true)">
+          <RoundedButton
+            :disabled="worldbookBusy || worldbookPending"
+            @click="maintainWorldbook(true)"
+          >
             重建并检查
           </RoundedButton>
         </div>
+        <p v-if="worldbookPending" class="runtime-status">
+          重建索引会使用已保存的配置，请先保存或撤销修改。
+        </p>
         <p v-if="worldbookMessage" class="runtime-status" role="status">{{ worldbookMessage }}</p>
       </div>
     </section>
@@ -158,7 +179,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
+import { faComments } from '@fortawesome/free-solid-svg-icons/faComments'
+import { faBookOpen } from '@fortawesome/free-solid-svg-icons/faBookOpen'
+import { faEye } from '@fortawesome/free-solid-svg-icons/faEye'
+import { faEyeSlash } from '@fortawesome/free-solid-svg-icons/faEyeSlash'
 import RoundedButton from '../RoundedButton.vue'
 import SimpleInput from '../SimpleInput.vue'
 import SimpleSelect from '../SimpleSelect.vue'
@@ -167,18 +193,24 @@ import type { GenieConfig, ServerConfig } from '@renderer/types/serverConfig'
 
 const localConfig = defineModel<ServerConfig>({ required: true })
 
+const props = defineProps<{ section: 'model' | 'voice' | 'worldbook'; worldbookPending: boolean }>()
+const showKey = ref({ ChatLLM: false, LLM: false })
+watch([() => props.section, localConfig], () => {
+  showKey.value = { ChatLLM: false, LLM: false }
+})
+
 const models = [
-  {
-    key: 'LLM',
-    label: '通用模型',
-    example: 'qwen3.5-plus',
-    description: '用于资料整理等通用任务'
-  },
   {
     key: 'ChatLLM',
     label: '聊天模型',
     example: 'qwen-flash-character',
     description: '用于与助手日常对话'
+  },
+  {
+    key: 'LLM',
+    label: '通用模型',
+    example: 'qwen3.5-plus',
+    description: '用于资料整理等通用任务'
   }
 ] as const
 
@@ -254,25 +286,13 @@ async function maintainWorldbook(rebuild: boolean): Promise<void> {
 <style scoped>
 .runtime-section {
   min-width: 0;
-  padding-block: 23px;
 }
 
-.runtime-section + .runtime-section {
-  border-top: 1px solid var(--settings-line);
+.runtime-section > h3 {
+  margin: 0 0 14px;
+  font-size: 15px;
 }
 
-.runtime-section > h2,
-.runtime-section-header h2 {
-  margin: 0;
-  font-size: 18px;
-  line-height: 1.35;
-}
-
-.runtime-section-header {
-  margin-bottom: 16px;
-}
-
-.runtime-section-header p,
 .model-column header p,
 .toggle-row p,
 .runtime-status {
@@ -286,7 +306,7 @@ async function maintainWorldbook(rebuild: boolean): Promise<void> {
 .model-columns {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin-top: 16px;
+  margin-bottom: 16px;
 }
 
 .model-column {
@@ -300,14 +320,33 @@ async function maintainWorldbook(rebuild: boolean): Promise<void> {
 }
 
 .model-column header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   margin-bottom: 14px;
+}
+
+.model-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  color: #ed6b97;
+  background: #fff0f5;
+  border-radius: 14px;
+  font-size: 19px;
+}
+
+.model-column + .model-column .model-icon {
+  color: #8074d6;
+  background: #f2efff;
 }
 
 .model-column h3,
 .runtime-group h3 {
   margin: 0;
   color: var(--settings-text);
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 650;
 }
 
@@ -319,6 +358,32 @@ async function maintainWorldbook(rebuild: boolean): Promise<void> {
 
 .field-grid--numbers {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.key-field {
+  position: relative;
+}
+
+.key-field :deep(input) {
+  padding-right: 36px;
+}
+
+.key-field button {
+  position: absolute;
+  bottom: 2px;
+  right: 2px;
+  border: none;
+  border-radius: 7px;
+  width: 34px;
+  height: 34px;
+  color: var(--settings-muted);
+  background: transparent;
+  cursor: pointer;
+}
+
+.key-field button:hover {
+  color: var(--settings-accent);
+  background: var(--settings-tint);
 }
 
 .wide-field {
@@ -347,7 +412,7 @@ async function maintainWorldbook(rebuild: boolean): Promise<void> {
   min-height: 52px;
   padding: 9px 12px;
   border-radius: 8px;
-  background: #f7f6f7;
+  background: #f7f8fa;
 }
 
 .toggle-row label {
@@ -360,6 +425,11 @@ async function maintainWorldbook(rebuild: boolean): Promise<void> {
   gap: 12px;
 }
 
+.worldbook-body code {
+  color: var(--settings-text);
+  user-select: text;
+}
+
 .maintenance-actions {
   display: flex;
   flex-wrap: wrap;
@@ -369,6 +439,40 @@ async function maintainWorldbook(rebuild: boolean): Promise<void> {
 
 .runtime-status {
   margin: 0;
+}
+
+@media (min-height: 740px) {
+  .model-columns {
+    gap: 22px;
+    margin-bottom: 20px;
+  }
+  .model-column,
+  .model-column + .model-column {
+    padding: clamp(14px, 1.4vw, 26px);
+    border: 1px solid #f0e8f0;
+    border-radius: 18px;
+    background: linear-gradient(#fff6f9, white 58%);
+  }
+  .model-column + .model-column {
+    background: linear-gradient(#f7f6ff, white 58%);
+  }
+  .model-column header {
+    margin-bottom: 24px;
+  }
+  .model-column .field-grid {
+    grid-template-columns: 1fr;
+    gap: clamp(14px, 2.2vh, 26px);
+  }
+  .runtime-group {
+    padding-block: 6px;
+  }
+  .runtime-group h3 {
+    margin-bottom: 16px;
+  }
+  .toggle-row {
+    padding: 16px 18px;
+    border-radius: 14px;
+  }
 }
 
 @container (max-width: 770px) {

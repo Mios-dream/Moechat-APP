@@ -142,6 +142,10 @@ export class VoicePipelineService {
   }
 
   /** 进行一次语音识别（conversation 模式），返回识别文本 */
+  cancelTranscription(): void {
+    this.transcription?.abort(new DOMException('已取消录音', 'AbortError'))
+  }
+
   async transcribeOnce(timeoutMs = 10000, onSegment?: (text: string) => void): Promise<string> {
     if (this.transcription) throw new Error('已有进行中的语音识别')
     const operation = new AbortController()
@@ -266,7 +270,9 @@ export class VoicePipelineService {
       } else if (event.type === 'asr_result' && event.text) {
         if (this._transcribeResolve && !event.category) this._transcribeResolve(event.text)
         else if (!this.transcription && this.backgroundListening && event.category)
-          void ChatManager.getInstance().chat(event.text)
+          void ChatManager.getInstance()
+            .chat(event.text)
+            .catch((error) => console.warn('[VoicePipeline]', error))
       } else if (event.type === 'error') {
         console.error('[VoicePipeline]', event.message)
         this.transcription?.abort(new Error(event.message))

@@ -1,1382 +1,1194 @@
 <template>
-  <div class="background-container">
-    <div class="dashboard-content">
-      <div style="margin: 8px">
-        <h1 class="page-title">助手管理</h1>
-        <p class="page-title-description">管理助手状态、配置和相关信息</p>
-      </div>
-      <div id="assistant-container-background">
-        <div id="assistant-container-background-inner"></div>
+  <AssistantEditorView
+    v-if="editor"
+    :editing-assistant="editor.assistant"
+    @cancel="editor = null"
+    @success="onSaved"
+  />
+  <section v-else class="assistant-manager" aria-labelledby="assistant-heading">
+    <div class="manager-inner">
+      <PageHeading
+        id="assistant-heading"
+        title="助手管理"
+        description="管理助手状态、配置和相关信息"
+      />
 
-        <div id="assistant-container">
-          <div id="assistant-component-container">
-            <div id="assistant-work-time">
-              <div class="content">
-                <div id="work-time">
-                  {{
-                    assistantInfo?.userState.firstMeetTime
-                      ? Math.floor(
-                          (Date.now() / 1000 - assistantInfo.userState.firstMeetTime) /
-                            (60 * 60 * 24)
-                        )
-                      : 0
-                  }}天
-                </div>
-                <div class="title">已经陪伴阁下</div>
-              </div>
-            </div>
-            <div id="assistant-love">
-              <div
-                class="head-img"
-                :style="{
-                  backgroundImage: `url(${assistantInfo?.avatar ? 'app-resource://' + assistantInfo?.avatar : '../assets/images/assistant_avatar_small.png'})`
-                }"
-              ></div>
-              <div class="name">{{ assistantInfo?.name }}</div>
-              <div class="progress-container">
-                <div id="love-icon"><font-awesome-icon icon="fa-solid fa-heart" /></div>
-                <div class="progress-bar-background">
-                  <div class="progress-bar-fill" :style="{ width: `${lovePercentage}%` }"></div>
-                </div>
-              </div>
-              <div class="love-level">一级</div>
-            </div>
+      <div class="manager-layout">
+        <aside class="roster panel">
+          <h2>
+            我的助手 <span>{{ assistants.length }}</span>
+          </h2>
+          <div class="roster-list" aria-label="助手列表">
+            <button
+              v-for="assistant in assistants"
+              :key="assistant.name"
+              class="roster-item"
+              :aria-pressed="assistant.name === current?.name"
+              :disabled="!!busy || syncing.has(assistant.name)"
+              :title="assistant.name"
+              @click="selectAssistant(assistant)"
+              @contextmenu.prevent="showMenu($event, assistant)"
+            >
+              <span class="avatar">
+                <img
+                  v-if="avatarUrl(assistant)"
+                  :src="avatarUrl(assistant)"
+                  alt=""
+                  @error="badAvatars.add(assistant.name)"
+                />
+                <template v-else>{{ assistant.name.slice(0, 1) }}</template>
+              </span>
+              <strong>{{
+                syncing.has(assistant.name)
+                  ? '资源更新中'
+                  : busy === assistant.name
+                    ? '切换中…'
+                    : assistant.name
+              }}</strong>
+              <span v-if="assistant.name === current?.name" class="selected"
+                ><font-awesome-icon icon="check"
+              /></span>
+            </button>
+            <button class="new-card" :disabled="!!busy" @click="openEditor(null)">
+              <span><font-awesome-icon icon="plus" /></span>添加助手
+            </button>
           </div>
-          <div id="assistant-cover">
-            <div
-              id="assistant-image"
-              :class="{ 'office-mode': isAssistantOpen }"
-              :data-state="isAssistantOpen ? 'office' : 'normal'"
-            ></div>
-            <div id="assistant-status-container">
-              <div id="assistant-status" :class="{ active: isAssistantOpen }">
-                <svg viewBox="0 0 50 27" version="1.1">
-                  <path
-                    d="M36.7786459,0 C37.9213239,0 39.1207848,1.792704 40.3770287,5.378112 C45.7928925,5.99546744 50,10.5930138 50,16.1731827 C50,22.1731644 45.1360538,27.0371106 39.1360721,27.0371106 L10.8639279,27.0371106 C4.86394618,27.0371106 7.34785836e-16,22.1731644 0,16.1731827 C-6.73362532e-16,10.6747604 4.08474644,6.13038169 9.38524286,5.4090431 C10.6461657,1.80275089 11.8491424,0 12.9950178,0 C14.1302391,0 16.6110105,1.76938338 20.437332,5.30815013 L29.3363317,5.30815013 C33.1626532,1.76938338 35.6434246,0 36.7786459,0 Z"
-                  ></path>
-                </svg>
-                <div class="status-text">
-                  {{ isAssistantOpen ? '任职中' : '休息中' }}
-                </div>
+        </aside>
+
+        <template v-if="current">
+          <section :key="current.name" class="profile panel">
+            <div class="profile-top">
+              <div class="identity">
+                <h2 :title="current.name">{{ current.name }}</h2>
+                <span v-if="current.alias" :title="current.alias">{{
+                  current.alias.replace(/[,，]/g, ' · ')
+                }}</span>
               </div>
-            </div>
-          </div>
-          <div id="assistant-info">
-            <div id="assistant-name">{{ assistantInfo?.name }}</div>
-            <div id="assistant-organization">隶属于澪之梦工作室</div>
-            <div id="assistant-basic-info">
-              <span class="title">生日</span
-              ><span id="assistant-birthday" class="content">{{
-                formatBirthday(assistantInfo?.birthday)
-              }}</span>
-              <span class="title">身高</span
-              ><span id="assistant-constellation" class="content"
-                >{{ assistantInfo?.height }}cm</span
+              <button
+                class="edit"
+                title="编辑助手"
+                aria-label="编辑助手"
+                :disabled="locked"
+                @click="openEditor(current)"
               >
+                <font-awesome-icon icon="pen" />编辑
+              </button>
+              <button
+                v-if="current.name !== '澪'"
+                class="remove"
+                title="删除助手"
+                aria-label="删除助手"
+                :disabled="locked"
+                @click="requestDelete(current)"
+              >
+                <font-awesome-icon icon="trash" />
+              </button>
             </div>
-            <div id="assistant-introduction">
-              <div class="introduction-text">
-                {{ assistantInfo?.description }}
+            <div class="facts">
+              <div class="birthday">
+                <font-awesome-icon :icon="faCakeCandles" /><span>生日</span
+                ><b>{{ current.birthday ? birthday(current.birthday) : '—' }}</b>
+              </div>
+              <div class="height">
+                <font-awesome-icon :icon="faRulerVertical" /><span>身高</span
+                ><b>{{ measurement(current.height, 'cm') }}</b>
+              </div>
+              <div class="weight">
+                <font-awesome-icon :icon="faWeightScale" /><span>体重</span
+                ><b>{{ measurement(current.weight, 'kg') }}</b>
               </div>
             </div>
-          </div>
+            <h3>角色介绍</h3>
+            <div class="bio" tabindex="0" aria-label="角色介绍">
+              <p v-for="(paragraph, index) in description.split(/\r?\n\s*\r?\n/)" :key="index">
+                {{ paragraph }}
+              </p>
+            </div>
+          </section>
+
+          <article
+            class="poster"
+            :style="{ '--hue': hue }"
+            :aria-label="current.name + '的立绘展示'"
+          >
+            <svg class="melody" viewBox="0 0 510 610" fill="none" aria-hidden="true">
+              <defs>
+                <path id="melody-line" d="M-40 387C83 535 182 534 332 302Q423 157 564 198" />
+                <g id="duet-note" fill="currentColor">
+                  <path d="M0 1V-31L25-39V-5H22V-30L3-24V1Z" />
+                  <ellipse cx="-4" cy="1" rx="8" ry="5.4" transform="rotate(-18 -4 1)" />
+                  <ellipse cx="18" cy="-6" rx="8" ry="5.4" transform="rotate(-18 18 -6)" />
+                </g>
+              </defs>
+              <g stroke="white" stroke-width="1.7" opacity=".9">
+                <use v-for="i in 5" :key="i" href="#melody-line" :y="(i - 1) * 10" />
+              </g>
+              <use href="#duet-note" transform="translate(428 239) rotate(-10)" color="white" />
+              <use
+                href="#duet-note"
+                transform="translate(47 482) scale(.75) rotate(12)"
+                color="white"
+              />
+            </svg>
+            <div class="scallop" aria-hidden="true" />
+            <div class="halo" aria-hidden="true"></div>
+            <div class="streamers" aria-hidden="true">
+              <svg viewBox="0 0 400 540" preserveAspectRatio="none">
+                <defs>
+                  <path
+                    id="look-star"
+                    d="M0 -15 C2 -4 4 -2 12 0 C4 2 2 4 0 15 C-2 4 -4 2 -12 0 C-4 -2 -2 -4 0 -15"
+                  />
+                  <path
+                    id="look-heart"
+                    d="M0 10C-4 7 -15 0 -10 -7Q-6 -12 0 -6Q6 -12 10 -7C15 0 4 7 0 10Z"
+                  />
+                </defs>
+                <g fill="white">
+                  <use href="#look-star" transform="translate(83 105) scale(1.4)" />
+                  <use href="#look-star" transform="translate(62 127) scale(.58)" />
+                  <use href="#look-star" transform="translate(338 332) scale(1.25)" />
+                  <use href="#look-star" transform="translate(321 348) scale(.55)" />
+                  <use href="#look-heart" transform="translate(78 357) rotate(-20)" />
+                  <use href="#look-heart" transform="translate(335 147) rotate(15) scale(.75)" />
+                </g>
+                <g fill="#ffd676" stroke="white" stroke-width="2">
+                  <use href="#look-star" transform="translate(100 134) scale(.8)" />
+                  <use href="#look-star" transform="translate(304 100) scale(1.15)" />
+                  <use href="#look-star" transform="translate(49 320) scale(1.2)" />
+                  <use href="#look-star" transform="translate(360 364) scale(.8)" />
+                </g>
+                <g fill="var(--edge)">
+                  <use href="#look-heart" transform="translate(385 178) scale(.48)" />
+                  <use href="#look-heart" transform="translate(385 201) scale(.48)" />
+                  <use href="#look-heart" transform="translate(385 224) scale(.48)" />
+                </g>
+              </svg>
+            </div>
+            <Transition name="pose">
+              <img
+                :key="portrait"
+                class="character"
+                :class="{ office: petOpen, custom: !petOpen && !!artwork }"
+                :src="portrait"
+                :alt="petOpen ? '执勤立绘' : '日常立绘'"
+                @error="artwork = ''"
+              />
+            </Transition>
+            <aside class="bond" aria-label="相伴记录">
+              <span><font-awesome-icon :icon="faCalendarDays" />相伴</span><b>{{ days }} 天</b>
+              <span><font-awesome-icon icon="heart" />好感度</span
+              ><b>{{ current.userState.love }}</b>
+            </aside>
+            <button
+              class="pet-action"
+              role="switch"
+              aria-label="桌宠模式"
+              :aria-checked="petOpen"
+              :disabled="petBusy || locked"
+              @click="togglePet(!petOpen)"
+            >
+              <font-awesome-icon icon="paw" />
+              {{ petBusy ? '切换中…' : '桌宠模式' }}<span aria-hidden="true"></span>
+            </button>
+          </article>
+        </template>
+        <div v-else-if="loading" class="empty"><Loader /> 正在加载助手…</div>
+        <div v-else class="empty">
+          <img src="../assets/images/助手Q版.png" alt="" />
+          <h2>{{ loadFailed ? '暂时无法读取助手' : '迎接第一位助手' }}</h2>
+          <RoundedButton v-if="loadFailed" @click="loadAssistants">重新加载</RoundedButton>
+          <RoundedButton v-else-if="assistants.length" @click="selectAssistant(assistants[0])"
+            >选择 {{ assistants[0].name }}</RoundedButton
+          >
+          <p v-else>点击「添加助手」，创建新角色或导入已有的角色卡。</p>
         </div>
-        <button id="assistant-button" @click="toggleAssistant()">
-          <div id="assistant-button-icon"></div>
-          <div id="assistant-button-text">
-            {{ isAssistantOpen ? '休息' : '启用' }}
-          </div>
+      </div>
+    </div>
+
+    <Teleport to="body">
+      <div v-if="menu" class="assistant-menu" :style="menu.style" @keydown.esc="menu = null">
+        <button @click="openEditor(menu.assistant)">
+          <font-awesome-icon icon="fa-solid fa-pen" /> 编辑助手
+        </button>
+        <button :disabled="menu.assistant.name === '澪'" @click="requestDelete(menu.assistant)">
+          <font-awesome-icon icon="fa-solid fa-trash" /> 删除助手
         </button>
       </div>
-      <div class="assistant-select-container">
-        <div class="title">助手列表</div>
-        <Loader v-if="assistantListLoading" class="loading-spinner"></Loader>
-        <div class="add-assistant" @click="openAddAssistantDialog">
-          添加助手
-          <font-awesome-icon class="add-assistant-icon" icon="fa-solid fa-plus" />
-        </div>
-        <div class="assistant-list">
-          <div
-            v-for="assistant in assistantList"
-            :key="assistant.name"
-            class="assistant-item"
-            :class="{
-              active: assistant.name === assistantInfo?.name,
-              syncing: isAssistantSyncing(assistant.name)
-            }"
-            @click="selectAssistant(assistant)"
-            @contextmenu.prevent="showContextMenu($event, assistant)"
-          >
-            <div
-              class="assistant-avatar"
-              :class="{ active: assistant.name === assistantInfo?.name }"
-              :style="
-                assistant.avatar
-                  ? {
-                      backgroundImage: `url(${'app-resource://' + assistant.avatar}?t=${Date.now()})`
-                    }
-                  : {}
-              "
-            ></div>
-            <div class="assistant-content">
-              <div class="assistant-name">{{ assistant.name }}</div>
-              <div
-                class="assistant-status"
-                :class="{ syncing: isAssistantSyncing(assistant.name) }"
-              >
-                {{
-                  isAssistantSyncing(assistant.name)
-                    ? '同步中'
-                    : assistant.name === assistantInfo?.name
-                      ? '任职中'
-                      : '休息中'
-                }}
-              </div>
-              <div class="love-progress-container">
-                <div class="love-level">好感度</div>
-                <div class="progress-container">
-                  <div id="love-icon"><font-awesome-icon icon="fa-solid fa-heart" /></div>
-                  <div class="progress-bar-background">
-                    <div
-                      class="progress-bar-fill"
-                      :style="{
-                        width: `${Math.max(0, Math.min(100, assistant.userState.love))}%`
-                      }"
-                    ></div>
-                  </div>
-                </div>
-              </div>
-            </div>
-            <!-- 在助手头像上添加加载动画 -->
-            <div
-              v-if="isSwitchingAssistant && assistant.name === nextAssistantInfo?.name"
-              class="avatar-loading-overlay"
-            >
-              <div class="spinner"></div>
-            </div>
-            <!-- 助手资源同步状态覆盖层（仅展示是否在更新） -->
-            <div v-if="isAssistantSyncing(assistant.name)" class="sync-progress-overlay">
-              <div class="sync-progress-content">
-                <div class="sync-progress-icon">
-                  <font-awesome-icon icon="fa-solid fa-arrow-down" />
-                </div>
-                <div class="sync-progress-text">资源更新中</div>
-              </div>
-            </div>
-          </div>
-          <!-- 助手列表为空时的空态提示 -->
-          <div v-if="!assistantListLoading && assistantList.length === 0" class="assistant-empty">
-            <font-awesome-icon icon="fa-solid fa-user" class="assistant-empty-icon" />
-            <span class="assistant-empty-text">暂无助手</span>
-          </div>
-        </div>
-      </div>
-      <!-- 选择添加方式对话框 -->
-      <BlurModal v-model="isVisibleSelectMethodDialog">
-        <div class="select-method-dialog">
-          <div class="dialog-title">选择添加方式</div>
-          <div class="dialog-description">请选择您想要如何添加新助手</div>
-
-          <div class="options-container">
-            <div class="option-item" @click="handleManualAdd">
-              <div class="option-icon">
-                <font-awesome-icon icon="fa-solid fa-pen-to-square" />
-              </div>
-              <div class="option-content">
-                <div class="option-title">手动创建</div>
-                <div class="option-description">从头开始创建一个全新的助手角色</div>
-              </div>
-            </div>
-
-            <div class="option-item" @click="handleImportCharacterCard">
-              <div class="option-icon">
-                <font-awesome-icon icon="fa-solid fa-download" />
-              </div>
-              <div class="option-content">
-                <div class="option-title">导入角色卡</div>
-                <div class="option-description">通过导入图片角色卡快速创建助手</div>
-              </div>
-            </div>
-
-            <div class="option-item" @click="handleImportZipPackage">
-              <div class="option-icon">
-                <font-awesome-icon icon="fa-solid fa-file-zipper" />
-              </div>
-              <div class="option-content">
-                <div class="option-title">导入zip角色包</div>
-                <div class="option-description">导入包含 info.yaml 和 assets 的角色资源包</div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </BlurModal>
-      <EditAssistantDialog
-        v-model="isVisibleAddAssistantDialog"
-        :editing-assistant="null"
-        :is-import-from-card="isImportFromCard"
-        :is-edit-mode="false"
-        @cancel="closeAddAssistantDialog"
-        @success="handleAssistantUpdated"
-      />
-
-      <!-- 添加编辑助手对话框 -->
-      <EditAssistantDialog
-        v-model="isVisibleEditAssistantDialog"
-        :editing-assistant="editingAssistant"
-        :is-edit-mode="true"
-        @cancel="handleEditCancel"
-        @success="handleAssistantUpdated"
-      />
-    </div>
-    <ContextMenu
-      :visible="contextMenuVisible"
-      :style="contextMenuStyle"
-      :items="contextMenuItems"
-    />
+    </Teleport>
     <ConfirmDialog
-      v-model="showConfirmDialog"
+      v-model="showConfirm"
       title="删除助手"
-      :message="confirmMessage"
-      @confirm="handleConfirmDelete"
+      :message="'确定删除「' + deleting + '」及其本地资料、资源和记录吗？删除后无法恢复。'"
+      @confirm="deleteAssistant"
     />
-  </div>
+  </section>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, computed, onUnmounted, onActivated } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import PageHeading from '../components/main/PageHeading.vue'
+import { portraitHue } from '../utils/portraitHue'
 import { useConfigStore } from '../stores/useConfigStore'
-import ContextMenu from '../components/Toolbar.vue'
-import { AssistantInfo, AssistantManager } from '../services/assistantManager'
-import EditAssistantDialog from '../components/main/EditAssistantDialog.vue'
+import type { AssistantInfo } from '../services/assistantManager'
+import { NotificationService } from '../services/NotificationService'
+import AssistantEditorView from './AssistantEditorView.vue'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
 import Loader from '../components/Loader.vue'
-import BlurModal from '../components/BlurModal.vue'
-import { NotificationService } from '../services/NotificationService'
+import RoundedButton from '../components/RoundedButton.vue'
+import { faCakeCandles } from '@fortawesome/free-solid-svg-icons/faCakeCandles'
+import { faWeightScale } from '@fortawesome/free-solid-svg-icons/faWeightScale'
+import { faRulerVertical } from '@fortawesome/free-solid-svg-icons/faRulerVertical'
+import { faCalendarDays } from '@fortawesome/free-solid-svg-icons/faCalendarDays'
+import sidePortrait from '../assets/images/assistant.png'
+import defaultAvatar from '../assets/images/assistant_avatar_medium.png'
+import officePortrait from '../assets/images/assistant_office.png'
 
-// 通知服务实例（用于拦截删除默认助手时的提示）
-const notificationService = NotificationService.getInstance()
-
-// 从配置存储中获取配置
 const configStore = useConfigStore()
-
-// 状态跟踪助手窗口是否打开
-const isAssistantOpen = ref(false)
-// 助手管理器实例
-const assistantManager = AssistantManager.getInstance()
-// 当前助手信息
-const assistantInfo = ref<AssistantInfo | null>(null)
-const nextAssistantInfo = ref<AssistantInfo | null>()
-// 当前助手的好感度（范围 -50~100，低于 0 不显示）
-const currentLove = computed(() => assistantInfo.value?.userState.love ?? 0) // 当前好感度值
-// 助手列表
-const assistantList = ref<AssistantInfo[]>([])
-// 是否可见添加助手对话框
-const isVisibleAddAssistantDialog = ref(false)
-// 是否显示选择添加方式对话框
-const isVisibleSelectMethodDialog = ref(false)
-// 是否正在加载助手列表
-const assistantListLoading = ref(true)
-// 是否从角色卡导入
-const isImportFromCard = ref(false)
-// 是否正在切换助手
-const isSwitchingAssistant = ref(false)
-
-// 正在同步资源的助手名称集合（前端仅需展示「是否在更新」，无需关心具体进度）
-const assistantSyncing = ref<Set<string>>(new Set())
-
-// 事件监听清理函数
-let removeUploadProgress: () => void = () => {}
-let removeDownloadProgress: () => void = () => {}
-let removeDataUpdated: () => void = () => {}
-
-// 检查助手是否正在同步
-function isAssistantSyncing(assistantName: string): boolean {
-  return assistantSyncing.value.has(assistantName)
-}
-
-// 计算进度百分比（好感度范围 -50~100，低于 0 按 0 显示，最大 100%）
-const lovePercentage = computed(() => {
-  return Math.max(0, Math.min(100, currentLove.value))
+const api = window.api.assistant
+const notifications = NotificationService.getInstance()
+const assistants = ref<AssistantInfo[]>([])
+const current = ref<AssistantInfo | null>(null)
+const loading = ref(true)
+const loadFailed = ref(false)
+const busy = ref('')
+const syncing = ref(new Set<string>())
+const locked = computed(
+  () => !!busy.value || !current.value || syncing.value.has(current.value.name)
+)
+const petOpen = ref(configStore.config.assistantEnabled)
+const petBusy = ref(false)
+const editor = ref<{ assistant: AssistantInfo | null } | null>(null)
+const showConfirm = ref(false)
+const deleting = ref('')
+const menu = ref<{ assistant: AssistantInfo; style: { top: string; left: string } } | null>(null)
+const badAvatars = ref(new Set<string>())
+const artwork = ref('')
+const revision = ref(Date.now())
+const days = computed(() => {
+  const since = current.value?.userState.firstMeetTime
+  return since ? Math.max(1, Math.floor((Date.now() / 1000 - since) / 86400)) : 0
 })
 
-// 右键菜单状态
-const contextMenuVisible = ref(false)
-const contextMenuStyle = ref({ top: '0px', left: '0px' })
-const contextMenuAssistant = ref<AssistantInfo | null>(null)
+function birthday(value: string): string {
+  const match = /^(?:\d{4}[-/])?(\d{1,2})[-/](\d{1,2})(?:T.*)?$/.exec(value)
+  return match ? Number(match[1]) + '月' + Number(match[2]) + '日' : value
+}
 
-// 编辑助手状态
-const isVisibleEditAssistantDialog = ref(false)
-const editingAssistant = ref<AssistantInfo | null>(null)
+function measurement(value: string | number, unit: 'cm' | 'kg'): string {
+  const label = String(value ?? '').trim()
+  if (!label || Number(label) === 0) return '—'
+  return /^\d+(\.\d+)?$/.test(label) ? label + ' ' + unit : label
+}
 
-// 确认对话框相关状态
-const showConfirmDialog = ref(false)
-const confirmMessage = ref('')
-const assistantToDelete = ref('')
+function resourceUrl(path: string): string {
+  if (!path) return ''
+  const localPath = path
+    .replace(/^app-resource:\/\//, '')
+    .split('?')[0]
+    .replaceAll('\\', '/')
+  return 'app-resource://' + localPath + '?v=' + revision.value
+}
 
-// 选择助手
-async function selectAssistant(assistant: AssistantInfo): Promise<void> {
-  // 如果助手正在同步资源，禁止选择
-  if (isAssistantSyncing(assistant.name)) {
-    notificationService.warning({
-      message: `「${assistant.name}」正在同步资源中，请稍候...`
+function avatarUrl(assistant: AssistantInfo): string {
+  if (assistant.avatar && !badAvatars.value.has(assistant.name))
+    return resourceUrl(assistant.avatar)
+  return assistant.name === '澪' ? defaultAvatar : ''
+}
+
+const description = computed(
+  () =>
+    current.value?.description
+      ?.trim()
+      .replace(/([\u3400-\u9fff])[ \t]*\r?\n[ \t]*(?=[\u3400-\u9fff])/g, '$1') ||
+    '还没有角色介绍，点「编辑助手」为我写一段吧。'
+)
+const restingPortrait = computed(() => artwork.value || sidePortrait)
+const portrait = computed(() => (petOpen.value ? officePortrait : restingPortrait.value))
+const hue = ref(342)
+// 执勤时仍以日常立绘取色，切换姿势时底色保持一致。
+watch(
+  restingPortrait,
+  async (src, _, onCleanup) => {
+    let cancelled = false
+    onCleanup(() => {
+      cancelled = true
     })
-    return
-  }
+    const next = await portraitHue(src)
+    if (!cancelled) hue.value = next
+  },
+  { immediate: true }
+)
 
-  // 先设置下一个助手信息，触发加载动画
-  nextAssistantInfo.value = assistant
-  // 设置加载状态为true
-  isSwitchingAssistant.value = true
-  try {
-    await assistantManager.setCurrentAssistant(assistant.name)
-    assistantInfo.value = await assistantManager.getCurrentAssistant()
-  } finally {
-    // 切换完成后，设置加载状态为false
-    isSwitchingAssistant.value = false
-  }
-}
-
-// 计算属性
-const contextMenuItems = computed(() => {
-  // 如果助手正在同步中，禁用右键菜单
-  if (contextMenuAssistant.value && isAssistantSyncing(contextMenuAssistant.value.name)) {
-    return [
-      {
-        icon: 'fa-solid fa-spinner',
-        text: '同步中...',
-        action: () => {} // 空操作
-      }
-    ]
-  }
-
-  const items = [
-    {
-      icon: 'fa-solid fa-pen',
-      text: '编辑',
-      action: () => handleEditAssistant(contextMenuAssistant.value!)
-    },
-    {
-      icon: 'fa-solid fa-trash',
-      text: '删除',
-      action: () => handleDeleteAssistant(contextMenuAssistant.value!.name)
-    }
-  ]
-
-  return items
-})
-
-// 显示右键菜单
-function showContextMenu(event: MouseEvent, assistant: AssistantInfo): void {
-  contextMenuStyle.value = {
-    top: `${event.clientY}px`,
-    left: `${event.clientX}px`
-  }
-  contextMenuAssistant.value = assistant
-  contextMenuVisible.value = true
-}
-
-// 隐藏右键菜单
-function hideContextMenu(): void {
-  contextMenuVisible.value = false
-  contextMenuAssistant.value = null
-}
-
-// 处理编辑助手
-function handleEditAssistant(assistant: AssistantInfo): void {
-  editingAssistant.value = { ...assistant }
-  isVisibleEditAssistantDialog.value = true
-  hideContextMenu() // 关闭右键菜单
-}
-
-// 处理编辑取消
-function handleEditCancel(): void {
-  isVisibleEditAssistantDialog.value = false
-  editingAssistant.value = null
-}
-
-// 处理助手更新成功
-function handleAssistantUpdated(): void {
-  getAssistants()
-
-  // 重置编辑状态
-  editingAssistant.value = null
-}
-
-async function getAssistants(): Promise<void> {
-  assistantListLoading.value = true
-  assistantList.value = await assistantManager.getAssistants()
-  assistantInfo.value = await assistantManager.getCurrentAssistant()
-  assistantListLoading.value = false
-}
-
-// 处理删除助手
-async function handleDeleteAssistant(name: string): Promise<void> {
-  // 设置确认对话框信息
-  confirmMessage.value = `每一次的陪伴都值得珍藏，确定要与"${name}"就此告别吗？`
-  assistantToDelete.value = name
-  // 显示确认对话框
-  showConfirmDialog.value = true
-}
-
-// 处理确认删除
-async function handleConfirmDelete(): Promise<void> {
-  if (!assistantToDelete.value) return
-
-  const status = await assistantManager.deleteAssistant(assistantToDelete.value)
-  if (status.success) {
-    assistantList.value = await assistantManager.getAssistants()
-    // 更新当前助手信息
-    if (assistantInfo.value?.name === assistantToDelete.value) {
-      assistantInfo.value = await assistantManager.getCurrentAssistant()
-    }
-  } else {
-    console.error('删除助手失败', status.message)
-  }
-
-  // 重置状态
-  assistantToDelete.value = ''
-}
-
-// 监听点击事件，点击其他地方关闭右键菜单
-function handleClickOutside(event: MouseEvent): void {
-  if (!contextMenuVisible.value) return
-  const target = event.target as HTMLElement
-  if (!target.closest('.context-menu') && !target.closest('.assistant-item')) {
-    hideContextMenu()
-  }
-}
-
-// 切换助手状态的函数
-function toggleAssistant(): void {
-  if (isAssistantOpen.value) {
-    closeAssistant()
-  } else {
-    openAssistant()
-  }
-  configStore.updateConfig('assistantEnabled', isAssistantOpen.value)
-}
-
-// 格式化生日为"月日"格式
-function formatBirthday(birthday?: string): string {
-  if (!birthday) {
-    return ''
-  }
-  const date = new Date(birthday)
-
-  const month = (date.getMonth() + 1).toString().padStart(2, '0')
-  const day = date.getDate().toString().padStart(2, '0')
-  return `${month}月${day}日`
-}
-// 打开助手窗口
-function openAssistant(): void {
-  window.api.assistant.openAssistant()
-  isAssistantOpen.value = true
-}
-
-// 关闭助手窗口
-function closeAssistant(): void {
-  window.api.assistant.closeAssistant()
-  isAssistantOpen.value = false
-}
-
-// 打开添加助手对话框
-function openAddAssistantDialog(): void {
-  // 改为显示选择方式对话框
-  isVisibleSelectMethodDialog.value = true
-}
-
-// 关闭添加助手对话框
-function closeAddAssistantDialog(): void {
-  isVisibleAddAssistantDialog.value = false
-  isImportFromCard.value = false
-}
-
-// 处理手动添加
-function handleManualAdd(): void {
-  isImportFromCard.value = false
-  isVisibleSelectMethodDialog.value = false
-  isVisibleAddAssistantDialog.value = true
-}
-
-// 处理导入角色卡
-function handleImportCharacterCard(): void {
-  isImportFromCard.value = true
-  isVisibleSelectMethodDialog.value = false
-  isVisibleAddAssistantDialog.value = true
-}
-
-// 处理导入 zip 角色包
-async function handleImportZipPackage(): Promise<void> {
-  isVisibleSelectMethodDialog.value = false
-  const selectResult = await window.api.system.selectFile({
-    title: '选择zip角色包',
-    buttonLabel: '导入',
-    filters: [{ name: '角色压缩包', extensions: ['zip'] }]
+watch([() => current.value?.name, revision], async ([name], _previous, onCleanup) => {
+  let cancelled = false
+  onCleanup(() => {
+    cancelled = true
   })
-
-  if (!selectResult.success) {
-    if (selectResult.error !== '取消选择') {
-      notificationService.error({ message: selectResult.error })
-    }
-    return
-  }
-
-  assistantListLoading.value = true
+  artwork.value = ''
+  if (!name) return
   try {
-    const importResult = await assistantManager.importAssistantFromZip(selectResult.filePath)
-    if (!importResult.success) {
-      notificationService.error({
-        message: importResult.error || 'zip角色包导入失败'
-      })
-      return
-    }
+    const result = await api.getAssistantAssets(name)
+    if (result.success && !cancelled) artwork.value = resourceUrl(result.data.characterImages)
+  } catch {
+    // 角色可以没有独立资源包。
+  }
+})
 
-    await getAssistants()
-  } catch (error) {
-    notificationService.error({
-      message: error instanceof Error ? error.message : 'zip角色包导入失败'
+function applyProfiles(payload: {
+  assistants: AssistantInfo[]
+  currentAssistant: AssistantInfo | null
+}): void {
+  assistants.value = payload.assistants
+  current.value = payload.currentAssistant
+  menu.value = null
+}
+
+async function loadAssistants(): Promise<void> {
+  loading.value = true
+  try {
+    const refresh = await api.refreshAssistantData()
+    if (!refresh.success) throw new Error(refresh.error)
+    const [all, active] = await Promise.all([api.getAllAssistants(), api.getCurrentAssistant()])
+    if (!all.success) throw new Error(all.error)
+    applyProfiles({
+      assistants: all.data ?? [],
+      currentAssistant: active.success ? active.data : null
     })
+    loadFailed.value = false
+  } catch (error) {
+    loadFailed.value = true
+    notifications.error({ title: '加载助手失败', message: String(error) })
   } finally {
-    assistantListLoading.value = false
+    loading.value = false
   }
 }
 
-// 处理助手资源下载/上传进度事件
-//
-// 兼容两种载荷：
-// - 后台下载（首次启动/资源更新）：{ status, assistantName, progress }
-// - 资产上传（添加/编辑助手）：{ assistantName, progress }
-//
-// 前端只需维护「助手是否正在同步」的集合状态，无需展示具体进度百分比。
-function handleDownloadProgress(payload: {
+async function selectAssistant(assistant: AssistantInfo): Promise<void> {
+  if (busy.value || syncing.value.has(assistant.name) || assistant.name === current.value?.name)
+    return
+  busy.value = assistant.name
+  try {
+    const result = await api.switchAssistant(assistant.name)
+    if (!result.success) throw new Error(result.error)
+    current.value = result.data
+  } catch (error) {
+    notifications.error({ title: '切换助手失败', message: String(error) })
+  } finally {
+    busy.value = ''
+  }
+}
+
+watch(
+  () => configStore.config.assistantEnabled,
+  (enabled) => {
+    petOpen.value = enabled
+  }
+)
+async function togglePet(enabled: boolean): Promise<void> {
+  if (petBusy.value) return
+  petBusy.value = true
+  try {
+    if (enabled) api.openAssistant()
+    else api.closeAssistant()
+    await configStore.updateConfig('assistantEnabled', enabled)
+    petOpen.value = enabled
+  } catch (error) {
+    notifications.error({ title: '桌宠设置失败', message: String(error) })
+    petOpen.value = await api.getAssistantStatus()
+  } finally {
+    petBusy.value = false
+  }
+}
+
+function showMenu(event: MouseEvent, assistant: AssistantInfo): void {
+  if (busy.value || syncing.value.has(assistant.name)) return
+  menu.value = {
+    assistant,
+    style: {
+      top: Math.min(event.clientY, window.innerHeight - 104) + 'px',
+      left: Math.min(event.clientX, window.innerWidth - 148) + 'px'
+    }
+  }
+}
+function dismissMenu(event: Event): void {
+  if (menu.value && !(event.target as Element)?.closest?.('.assistant-menu')) menu.value = null
+}
+function dismissByKey(event: KeyboardEvent): void {
+  if (event.key !== 'Escape') return
+  menu.value = null
+  showConfirm.value = false
+}
+
+function openEditor(assistant: AssistantInfo | null): void {
+  menu.value = null
+  editor.value = { assistant }
+}
+function onSaved(): void {
+  editor.value = null
+  badAvatars.value.clear()
+  revision.value = Date.now()
+  // 主进程保存完成时已广播最新的助手列表。
+}
+
+function requestDelete(assistant: AssistantInfo): void {
+  menu.value = null
+  if (assistant.name === '澪' || syncing.value.has(assistant.name)) return
+  deleting.value = assistant.name
+  showConfirm.value = true
+}
+
+async function deleteAssistant(): Promise<void> {
+  if (!deleting.value || busy.value) return
+  busy.value = deleting.value
+  try {
+    const result = await api.deleteAssistant(deleting.value)
+    if (!result.success) throw new Error(result.error)
+  } catch (error) {
+    notifications.error({ title: '删除助手失败', message: String(error) })
+  } finally {
+    deleting.value = ''
+    busy.value = ''
+  }
+}
+
+function updateProgress({
+  status,
+  assistantName,
+  progress
+}: {
   status?: string
   assistantName?: string
   progress?: number
 }): void {
-  const { status, assistantName, progress } = payload
-
-  // 后台下载整体结束（completed / idle）：清空所有同步标记
-  if (status === 'completed' || status === 'idle') {
-    assistantSyncing.value = new Set()
-    return
+  if (status === 'idle' || status === 'completed') syncing.value.clear()
+  else if (assistantName) {
+    if (status === 'failed' || (progress ?? 0) >= 100) syncing.value.delete(assistantName)
+    else if (status === 'downloading' || progress !== undefined) syncing.value.add(assistantName)
   }
-
-  // checking 状态或缺少助手名：忽略
-  if (!assistantName) {
-    return
-  }
-
-  const newSet = new Set(assistantSyncing.value)
-
-  // 下载中 / 上传进行中（未完成）：标记该助手正在同步
-  if (status === 'downloading' || (progress !== undefined && progress < 100)) {
-    newSet.add(assistantName)
-  } else if (progress !== undefined && progress >= 100) {
-    // 单个助手同步完成：移除标记
-    newSet.delete(assistantName)
-  }
-
-  assistantSyncing.value = newSet
 }
 
-// 处理助手数据更新事件（后台云端同步完成后触发）
-function handleAssistantDataUpdated(payload: {
-  assistants: AssistantInfo[]
-  currentAssistant: AssistantInfo | null
-}): void {
-  // console.log('助手数据已更新', payload)
-  if (payload.assistants) {
-    assistantList.value = payload.assistants
-  }
-  // 当前助手可能为 null（列表清空/后端删除全部助手），需显式清空，
-  // 避免残留已删除助手的卡片展示。
-  assistantInfo.value = payload.currentAssistant
-}
-
-// 当组件挂载时，获取助手状态
+const unsubscribe: Array<() => void> = []
 onMounted(() => {
-  window.api.assistant.getAssistantStatus().then((status: boolean) => {
-    isAssistantOpen.value = status
+  unsubscribe.push(
+    api.onUploadProgress(updateProgress),
+    api.onDownloadProgress(updateProgress),
+    api.onAssistantDataUpdated(applyProfiles)
+  )
+  document.addEventListener('pointerdown', dismissMenu)
+  document.addEventListener('keydown', dismissByKey)
+  void api.getAssistantStatus().then((open) => {
+    if (!petBusy.value) petOpen.value = open
   })
-
-  // 进入页面即强制刷新：云端同步 + 资源完整性检查（完成后广播 data-updated 事件自动更新列表）
-  assistantManager.refreshAssistantData()
-  getAssistants()
-
-  // 监听助手资源上传进度事件（添加/编辑助手时上传资产）
-  removeUploadProgress = window.api.assistant.onUploadProgress(handleDownloadProgress)
-
-  // 监听助手资源后台下载进度事件（首次启动/资源同步时下载资产）
-  removeDownloadProgress = window.api.assistant.onDownloadProgress(handleDownloadProgress)
-
-  // 监听助手数据更新事件
-  removeDataUpdated = window.api.assistant.onAssistantDataUpdated(handleAssistantDataUpdated)
-
-  // 添加事件监听
-  document.addEventListener('click', handleClickOutside)
+  void loadAssistants()
 })
-
-onActivated(() => {
-  getAssistants()
-})
-
 onUnmounted(() => {
-  assistantListLoading.value = true
-  // 移除事件监听
-  document.removeEventListener('click', handleClickOutside)
-  // 移除助手资源上传/下载进度监听
-  removeUploadProgress()
-  removeDownloadProgress()
-  // 移除助手数据更新监听
-  removeDataUpdated()
+  unsubscribe.forEach((remove) => remove())
+  document.removeEventListener('pointerdown', dismissMenu)
+  document.removeEventListener('keydown', dismissByKey)
 })
 </script>
 
 <style scoped>
-#assistant-container-background {
-  width: 100%;
-  height: 500px;
-  margin-top: 50px;
-  margin-bottom: 50px;
-  background-color: white;
-  background-image: url('../assets/images/char_background.png');
-  background-size: 20px;
-  border-radius: 20px;
-  display: flex;
-  justify-content: center;
-  align-items: end;
-  position: relative;
-  box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
-}
-
-#assistant-container-background-inner {
-  position: absolute;
-  left: 0;
-  width: 70px;
-  height: 500px;
-  overflow: hidden;
-  border-radius: 20px 0 0 20px;
-  background-image: url('../assets/images/assistant_show.png');
-  background-size: contain;
-  background-repeat: no-repeat;
-}
-
-#assistant-component-container {
-  width: auto;
-  height: 100%;
-  padding: 20px;
-  position: absolute;
-  left: 30px;
-}
-
-#assistant-love {
-  width: 110px;
-  height: 110px;
-  position: relative;
-  background-color: white;
-  /* background: linear-gradient(to top left, #fbd786, #fb7299); */
-  border: 1px solid #ffc0d6;
-  border-radius: 20px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  flex-direction: column;
-  margin-bottom: 20px;
-}
-
-#assistant-work-time {
-  width: 110px;
-  height: 110px;
-  position: relative;
-  background-color: white;
-  border: 1px solid #ffc0d6;
-  border-radius: 20px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  flex-direction: column;
-  margin-bottom: 20px;
-}
-
-#assistant-work-time .content {
-  z-index: 1;
-}
-
-#work-time-background {
-  position: absolute;
-  color: #ffb3cd;
-  font-size: 120px;
-  z-index: 0;
-}
-
-#assistant-love {
-  align-items: start;
-  padding: 10px;
-}
-
-#assistant-love .head-img {
-  width: 100%;
-  height: 50px;
-  border-radius: 10px;
-  background-color: #ffcddec9;
-  margin-bottom: 3px;
-  background-size: 100% auto;
-  background-repeat: no-repeat;
-  background-position: 50% 30%;
-}
-
-#assistant-love .name {
-  height: 13px;
-  color: #fb7299;
-  font-weight: bold;
-  font-family: 'LoliFont';
-  font-size: 13px;
-}
-
-#assistant-love .love-level {
-  color: gray;
-  font-size: 10px;
-}
-
-/* 进度条容器 */
-.progress-container {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-}
-
-/* 进度条背景 */
-.progress-bar-background {
-  width: 100%;
-  height: 6px;
-  background-color: #ffe6f0; /* 淡粉色背景 */
-  border-radius: 3px;
-  overflow: hidden;
-}
-
-/* 进度条填充 */
-.progress-bar-fill {
-  height: 100%;
-  background-color: #fb7299; /* 粉色进度条 */
-  border-radius: 3px;
-  transition: width 0.3s ease;
-}
-
-/* 进度文本样式 */
-#love-icon {
-  color: #fb7299;
-  font-size: 12px;
-  font-weight: bold;
-}
-
-#assistant-work-time #work-time {
-  color: #fb7299;
-  font-size: 20px;
-  font-weight: bold;
-}
-
-#assistant-work-time .title {
-  color: #fb7299;
-  font-size: 12px;
-}
-
-#assistant-container {
-  width: auto;
-  height: 500px;
-  position: relative;
-  overflow: visible;
-  display: flex;
-  flex-direction: row;
-}
-
-#assistant-cover {
-  width: 400px;
-  height: 100%;
-  position: relative;
-  margin-left: 100px;
-}
-
-#assistant-info {
-  padding: 50px;
-  max-width: 420px;
-  height: 100%;
-}
-
-#assistant-name {
-  color: #fb7299;
-  font-size: 35px;
-  font-weight: bold;
-  font-family: 'LoliFont';
-}
-
-#assistant-organization {
-  margin-top: 20px;
-  width: fit-content;
-  padding: 10px 10px;
-  color: #a3abe5;
-  background-color: #e6f4ff;
-  border-radius: 10px;
-  font-size: 20px;
-  font-family: 'LoliFont';
-  text-align: center;
-}
-
-#assistant-basic-info {
-  margin-top: 20px;
-  height: 50px;
-  width: auto;
-  font-family: 'LoliFont';
-}
-#assistant-basic-info .title {
-  color: #ffb3cd;
-  font-size: 15px;
-  margin-right: 15px;
-}
-
-#assistant-basic-info .content {
-  color: #ffb3cd;
-  font-size: 25px;
-  margin-right: 20px;
-}
-
-#assistant-introduction {
-  margin-left: -20px;
-  width: 440px;
-  height: auto;
-
-  background-image: url('../assets/images/backplane.png');
-  background-size: 100%;
-  background-repeat: no-repeat;
-  background-position: top left;
-  padding: 12% 4% 5% 9%;
-  box-sizing: border-box;
-  position: relative;
-}
-
-.introduction-text {
-  width: 100%;
-  height: 100%;
-  max-height: 210px;
-  color: gray;
-  font-size: 15px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  line-clamp: 10;
-  -webkit-line-clamp: 10;
-  line-height: 1.4;
-  word-wrap: break-word;
-  word-break: break-word;
-}
-
-#assistant-status-container {
-  width: 100px;
-  height: auto;
-  position: absolute;
-  color: white;
-  font-size: 20px;
-  font-weight: bold;
-  bottom: 100px;
-  left: 40px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-#assistant-status {
-  width: 100%;
-  height: 100%;
-  position: relative;
-}
-
-#assistant-status:not(.active) path {
-  fill: #fb7299;
-}
-
-#assistant-status.active path {
-  fill: #7cc0ff;
-}
-
-.status-text {
-  position: absolute;
-  top: 60%;
-  left: 50%;
-  transform: translate(-50%, -60%);
-  width: 100%;
-  text-align: center;
-  font-weight: bold;
-  z-index: 1;
-}
-#assistant-image {
-  width: 400px;
-  height: 600px;
-  position: absolute;
-  bottom: 0;
-  left: 20px;
-  background-size: cover;
-  background-position: top;
-  background-repeat: no-repeat;
-  transition: opacity 1s ease;
-  opacity: 1;
-}
-
-#assistant-image::before,
-#assistant-image::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background-size: cover;
-  background-position: top;
-  background-repeat: no-repeat;
-  transition: opacity 1s ease;
-}
-
-#assistant-image::before {
-  background-image: url('../assets/images/assistant.png');
-  opacity: 1;
-}
-
-#assistant-image::after {
-  background-image: url('../assets/images/assistant_office.png');
-  opacity: 0;
-}
-
-#assistant-image[data-state='office']::before {
-  opacity: 0;
-}
-
-#assistant-image[data-state='office']::after {
-  opacity: 1;
-}
-
-#assistant-button {
-  position: absolute;
-  bottom: 20px;
-  width: 150px;
-  height: 50px;
-  /* backdrop-filter: blur(10px); */
-  background-color: #fb7299cb;
-  border-radius: 100px;
-  /* box-shadow: 0 0 5px rgba(0, 0, 0, 0.2); */
-  box-shadow: 0 0 10px #ffb3ce;
-  cursor: pointer;
-  display: flex;
-  justify-content: start;
-  align-items: center;
-  padding: 5px;
-  border: none;
-}
-
-#assistant-button-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 100%;
-  padding: 10px;
-  /* background-color: #ffb3cd; */
-  background-color: white;
-  background-image: url('../assets/images/momona_icon.png');
-  background-size: 30px;
-  background-position: center;
-  background-repeat: no-repeat;
-}
-
-#assistant-button-text {
-  /* color: #ffb3cd; */
-  color: white;
-  font-size: 20px;
-  font-weight: bold;
-  margin-left: 20px;
-}
-
-.assistant-select-container {
-  position: relative;
-  padding: 10px 20px;
-  width: 100%;
-  max-height: 310px;
-  background-color: white;
-  border-radius: 20px;
-  margin-bottom: 100px;
-  box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
-}
-
-.assistant-select-container .title {
-  color: #fb7299;
-  font-size: 20px;
-  font-weight: bold;
-  margin-left: 10px;
-}
-
-.assistant-list {
-  margin-top: 10px;
-  width: 100%;
-  max-height: 260px;
-  display: flex;
-  justify-content: flex-start;
-  align-items: center;
-  gap: 30px 40px;
-  padding: 10px;
-  /* 换行 */
-  flex-wrap: wrap;
-  overflow-y: auto;
-  scrollbar-width: none;
-}
-
-/* 助手列表为空时的空态提示 */
-.assistant-empty {
-  width: 100%;
-  height: 160px;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 10px;
-  color: #b0b0b0;
-}
-
-.assistant-empty-icon {
-  font-size: 32px;
-  opacity: 0.6;
-}
-
-.assistant-empty-text {
-  font-size: 14px;
-}
-
-.assistant-item {
-  position: relative;
-  display: flex;
-  justify-content: start;
-  align-items: center;
-  width: 300px;
-  height: 80px;
-  border-radius: 15px;
-  padding: 10px;
-  background-size: cover;
-  background-position: center;
-  cursor: pointer;
-  flex-shrink: 0;
-  box-shadow: 0 0 10px rgba(0, 0, 0, 0.15);
-  background-color: white;
-  box-sizing: content-box;
-  transition: all 0.4s ease-in-out;
-}
-.assistant-item.active {
-  box-shadow: 0 0 10px var(--theme-color-light);
-  transition: all 0.4s ease-in-out;
-}
-
-.assistant-item.syncing {
-  border: 2px solid #ffb3cd;
-  animation: card-sync-pulse 2s ease-in-out infinite;
-  cursor: not-allowed;
-  opacity: 0.85;
-  pointer-events: auto;
-}
-
-@keyframes card-sync-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 10px rgba(251, 114, 153, 0.2);
-  }
-  50% {
-    box-shadow: 0 0 20px rgba(251, 114, 153, 0.4);
-  }
-}
-
-.assistant-item.active::after {
-  content: '任职中';
-  position: absolute;
-  left: 0px;
-  top: 20px;
-  font-size: 12px;
-  font-weight: bold;
-  text-align: center;
-  color: white;
-  width: 50px;
-  height: 20px;
-  border-radius: 0 20px 20px 0;
-  background-color: var(--theme-color);
-}
-
-.assistant-avatar {
-  width: 80px;
-  height: 80px;
-  min-width: 80px;
-  min-height: 80px;
-  border-radius: 10px;
-  background-size: cover;
-  background-position: center;
-  border: 2px solid rgb(180, 180, 180);
-  transition: all 0.4s ease-in-out;
-}
-
-.assistant-avatar.active {
-  border: 2px solid var(--theme-color-light);
-  transition: all 0.4s ease-in-out;
-}
-
-.assistant-content {
-  position: relative;
-  height: 80px;
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-around;
-  align-items: start;
-  margin-left: 10px;
-}
-
-.assistant-name {
-  font-size: 17px;
-  color: #636363;
-  /* font-family: 'LoliFont'; */
-  font-weight: bold;
-}
-
-.assistant-status {
-  right: 10px;
-  top: 0;
-  position: absolute;
-  font-size: 14px;
-  color: var(--theme-color);
-  margin-top: 5px;
-}
-
-.assistant-status.syncing {
-  color: #fb7299;
-  animation: status-blink 1.5s ease-in-out infinite;
-}
-
-@keyframes status-blink {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.5;
-  }
-}
-
-.love-progress-container {
-  width: 100%;
-  color: gray;
-  font-size: 13px;
-}
-
-.add-assistant {
-  top: 10px;
-  right: 20px;
-  position: absolute;
-  display: flex;
-  background-image: none;
-  justify-content: center;
-  align-items: center;
-  font-size: 12px;
-  font-weight: bold;
-  padding: 4px 16px;
-  background-color: transparent;
-  color: var(--theme-color-light);
-  border: 2px solid var(--theme-color-light);
-  border-radius: 50px;
-  cursor: pointer;
-  transition: all 0.2s ease-in-out;
-}
-
-.add-assistant:hover {
-  background-color: var(--theme-color);
-  border: 2px solid var(--theme-color);
-  color: transparent;
-  transition: all 0.2s ease-in-out;
-}
-
-.add-assistant:hover .add-assistant-icon {
-  color: white;
-  transform: translateX(-25px);
-  transition: all 0.2s ease-in-out;
-}
-
-.loading-spinner {
-  position: absolute;
-  top: 13px;
-  left: 120px;
-  color: #fb7299;
-  stroke: #fb7299;
-}
-
-.assistant-loading-tip {
-  position: absolute;
-  top: 13px;
-  left: 150px;
-  color: #fb7299;
-  font-size: 12px;
-}
-
-/* 选择方式对话框样式 */
-.select-method-dialog {
-  width: 400px;
-  padding: 30px;
-  text-align: center;
-}
-
-.dialog-title {
-  font-size: 24px;
-  font-weight: bold;
-  color: #fb7299;
-  margin-bottom: 10px;
-  font-family: 'LoliFont';
-}
-
-.dialog-description {
-  color: #666;
-  margin-bottom: 30px;
-  font-size: 16px;
-}
-
-.options-container {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  margin-bottom: 30px;
-}
-
-.option-item {
-  display: flex;
-  align-items: center;
-  padding: 20px;
-  background: rgba(255, 255, 255, 0.8);
-  border-radius: 15px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  border: 2px solid #f6f6f6;
-}
-
-.option-item:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.1);
-  border-color: #ffb3cd;
-}
-
-.option-icon {
-  width: 50px;
-  height: 50px;
-  background: #ffebf0;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-right: 20px;
-  color: #fb7299;
-  font-size: 24px;
-}
-
-.option-content {
-  flex: 1;
+.assistant-manager,
+.assistant-menu {
+  --brand: #fb7299;
+  --ink: #393645;
+  --muted: #787588;
+  --line: #f1e4ee;
+  color: var(--ink);
+  font:
+    14px/1.5 'Microsoft YaHei UI',
+    system-ui,
+    sans-serif;
   text-align: left;
 }
-
-.option-title {
-  font-size: 18px;
-  font-weight: bold;
-  color: #333;
-  margin-bottom: 5px;
+.assistant-manager {
+  --gap: clamp(12px, 1.8vh, 22px);
+  height: 100%;
+  padding: var(--page-padding);
 }
-
-.option-description {
-  color: #666;
-  font-size: 14px;
+.manager-inner {
+  height: 100%;
+  min-height: 390px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--gap);
 }
-
-.avatar-loading-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: rgba(255, 255, 255, 0.8);
-  border-radius: 15px;
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+button {
+  font: inherit;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+}
+button:focus-visible,
+.bio:focus-visible {
+  outline: 2px solid #a95597;
+  outline-offset: -2px;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.roster h2,
+.profile-top,
+.edit,
+h3,
+.assistant-menu button {
   display: flex;
-  justify-content: center;
   align-items: center;
-  z-index: 10;
+  gap: 10px;
 }
-
-.spinner {
-  width: 20px;
-  height: 20px;
-  border: 2px solid #f3f3f3;
-  border-top: 2px solid #fb7299;
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
+.manager-layout {
+  display: grid;
+  grid-template-columns: 24% minmax(0, 1fr) 37%;
+  gap: clamp(14px, 1.45vw, 26px);
+  grid-template-rows: minmax(0, 1fr);
 }
-
-@keyframes spin {
-  0% {
-    transform: rotate(0deg);
-  }
-  100% {
-    transform: rotate(360deg);
-  }
+.panel,
+.poster,
+.empty {
+  min-width: 0;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  box-shadow: 0 5px 20px #9b688512;
+  overflow: hidden;
+  position: relative;
 }
-
-/* 助手资源同步进度覆盖层 */
-.sync-progress-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background-color: rgba(255, 255, 255, 0.92);
-  border-radius: 15px;
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  z-index: 11;
-  backdrop-filter: blur(2px);
-}
-
-.sync-progress-content {
+.roster {
+  padding: clamp(14px, 1.4vw, 24px);
   display: flex;
   flex-direction: column;
+  gap: clamp(12px, 1.9vh, 20px);
+}
+.roster h2 {
+  gap: 8px;
+  font-size: clamp(16px, 1.1vw, 19px);
+}
+.roster h2 span {
+  font-size: 12px;
+  background: #fff0f5;
+  color: #d44973;
+  padding: 1px 9px;
+  border-radius: 15px;
+}
+.roster-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 9px;
+  align-content: start;
+  overflow: auto;
+  min-height: 0;
+}
+.roster-item,
+.new-card {
+  aspect-ratio: 0.8;
+  display: flex;
+  position: relative;
+  overflow: hidden;
+  flex-direction: column;
+  border: 2px solid #f1edf4;
+  background: white;
+  border-radius: 15px;
+  transition:
+    border-color 0.2s,
+    background 0.2s;
   align-items: center;
-  gap: 6px;
-  width: 80%;
+  justify-content: center;
+}
+.avatar {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  position: relative;
+  background:
+    radial-gradient(#ffffffbd 1.5px, transparent 1.6px) 0 0/11px 11px,
+    linear-gradient(135deg, #bfd9fc, #e5deff);
+  font-size: 33px;
+  color: white;
+}
+.roster-item:nth-child(3n + 2) .avatar {
+  background-color: #f4c1e6;
+  background-blend-mode: soft-light;
+}
+.roster-item:nth-child(3n) .avatar {
+  background-color: #c0f3e0;
+  background-blend-mode: soft-light;
+}
+.avatar img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 16%;
+}
+.roster-item strong {
+  font-size: clamp(12px, 1vw, 15px);
+  padding: 6px 2px;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.new-card {
+  border: 1.5px dashed #efbfd0;
+  gap: 10px;
+  color: #c25476;
+  background: #fffbfd;
+  font-size: 13px;
+  font-weight: 600;
+}
+.new-card span {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #ffe5ef;
+  color: var(--brand);
+  font-size: 18px;
+}
+.roster-item:hover,
+.new-card:hover {
+  background: #fff4f9;
+  border-color: #ffafc8;
+}
+.roster-item[aria-pressed='true'] {
+  border-color: var(--brand);
+  color: #d64874;
+  background: #fff4f7;
+}
+.selected {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  right: -1px;
+  top: -1px;
+  width: 23px;
+  height: 22px;
+  background: var(--brand);
+  color: white;
+  border-radius: 0 10px 0 12px;
+  font-size: 12px;
 }
 
-.sync-progress-icon {
-  width: 28px;
-  height: 28px;
-  background: linear-gradient(135deg, #fb7299, #ff97b3);
+.profile {
+  padding: clamp(17px, 2.15vw, 36px);
+  display: flex;
+  flex-direction: column;
+  background: radial-gradient(ellipse 120% 36% at 0 0, #fff4f8, white);
+}
+.profile-top {
+  gap: 6px;
+  margin-bottom: clamp(15px, 2.8vh, 34px);
+  align-items: flex-start;
+}
+.identity {
+  min-width: 0;
+  flex: 1;
+}
+.identity span {
+  display: block;
+  margin-top: 5px;
+  letter-spacing: 0.05em;
+}
+.profile-top button {
+  margin-top: 3px;
+  border-radius: 18px;
+  height: 32px;
+  padding: 0 12px;
+  gap: 6px;
+  font-size: 13px;
+  color: #be537a;
+  background: #ffedf4;
+}
+.profile-top .remove {
+  width: 32px;
+  padding: 0;
+  color: #958a99;
+  background: none;
+}
+.profile-top button:hover {
+  background: #ffdfed;
+  color: #b63461;
+}
+.identity h2 {
+  font-size: clamp(25px, 2.45vw, 43px);
+  line-height: 1.25;
+  letter-spacing: 0.035em;
+  max-width: 100%;
+  flex: 0 1 auto;
+}
+.identity span {
+  color: var(--muted);
+  font-size: clamp(12px, 1vw, 16px);
+  min-width: 0;
+}
+.identity > * {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.facts {
+  display: flex;
+  gap: clamp(7px, 1vw, 14px);
+}
+.facts > div {
+  flex: 1;
+  min-width: 0;
+  padding: clamp(7px, 1.25vh, 16px) 6px;
+  border-radius: 14px;
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  align-items: center;
+  gap: 4px 7px;
+  background: #fff1f5;
+  color: #d45780;
+  font-size: 12px;
+  text-align: center;
+}
+.facts b {
+  font-size: clamp(13px, 1.1vw, 17px);
+  color: #514554;
+  grid-column: 1/-1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.facts .weight {
+  background: #f3edff;
+  color: #8660bf;
+}
+.facts .height {
+  background: #edf6ff;
+  color: #528ad3;
+}
+h3 {
+  margin-top: clamp(15px, 3vh, 35px);
+  font-size: clamp(16px, 1.2vw, 20px);
+}
+h3::after {
+  content: '';
+  flex: 1;
+  border-top: 1.5px dashed #f4c9da;
+}
+.bio {
+  overflow: auto;
+  margin: clamp(9px, 1.5vh, 18px) 0 0;
+  flex: 1;
+  min-height: 40px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  user-select: text;
+  line-height: 1.95;
+  color: #605969;
+  font-size: clamp(15px, 1.14vw, 18px);
+  padding-right: 8px;
+}
+.bio p {
+  user-select: text;
+}
+.bio p + p {
+  margin-top: 0.55em;
+}
+.poster {
+  --edge: hsl(var(--hue) 91% 72%);
+  --shade: hsl(var(--hue) 94% 85%);
+  --wash: hsl(var(--hue) 100% 97%);
+  background:
+    repeating-linear-gradient(35deg, transparent 0 17px, #ffffff80 17px 19px),
+    linear-gradient(150deg, var(--shade), var(--wash) 54%, var(--shade));
+  border: 3px solid white;
+  isolation: isolate;
+}
+.scallop,
+.streamers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.scallop {
+  background:
+    radial-gradient(circle at 0 50%, white 0 8px, transparent 8.8px) left top/12px 18px repeat-y,
+    radial-gradient(circle at 100% 50%, white 0 8px, transparent 8.8px) right top/12px 18px repeat-y;
+}
+.scallop:before,
+.scallop:after {
+  content: '';
+  position: absolute;
+  width: 43%;
+  aspect-ratio: 1;
+  border-radius: 40%;
+  background: var(--edge);
+  opacity: 0.52;
+  border: 7px solid white;
+  outline: 2px dashed #fff;
+  outline-offset: -16px;
+  transform: rotate(22deg);
+}
+.scallop:before {
+  top: -14%;
+  left: -19%;
+}
+.scallop:after {
+  right: -17%;
+  bottom: -14%;
+}
+.streamers svg {
+  width: 100%;
+  height: 100%;
+}
+.halo {
+  position: absolute;
+  left: 50%;
+  top: 43%;
+  width: 78%;
+  aspect-ratio: 1;
+  background: radial-gradient(#fff 3%, #ffffff75 62%, transparent);
+  border: 2px solid #fff;
   border-radius: 50%;
+  outline: 1.5px dashed #fff;
+  outline-offset: 9px;
+  transform: translate(-50%, -50%);
+}
+.character {
+  position: absolute;
+  inset: 1.7% 0 auto;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center top;
+  filter: drop-shadow(1px 8px 8px #89446c23);
+  pointer-events: none;
+}
+.character:not(.office) {
+  object-position: 28% top;
+}
+.character.office {
+  height: 119%;
+  object-position: 43% top;
+  top: 1%;
+}
+.pose-enter-active,
+.pose-leave-active {
+  transition:
+    opacity 0.35s,
+    transform 0.4s cubic-bezier(0.22, 0.72, 0.23, 1);
+}
+.pose-enter-from {
+  opacity: 0;
+  transform: translateX(20px);
+}
+.pose-leave-to {
+  opacity: 0;
+  transform: translateX(-20px);
+}
+.bond {
+  position: absolute;
+  top: clamp(12px, 2.4vh, 26px);
+  right: clamp(14px, 1.3vw, 26px);
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 6px 12px;
+  border-radius: 16px;
+  background: #ffffffed;
+  border: 2px solid white;
+  padding: 10px 13px;
+  box-shadow: 0 4px 16px #8446671a;
+  color: #705c70;
+  font-size: clamp(12px, 0.9vw, 15px);
+  font-variant-numeric: tabular-nums;
+}
+.bond svg {
+  color: #f4aa4f;
+  margin-right: 6px;
+}
+.bond span:nth-of-type(2) svg {
+  color: #f26690;
+}
+.bond b {
+  text-align: right;
+  color: var(--ink);
+}
+.pet-action {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 5%;
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  gap: 9px;
+  padding: 9px 15px;
+  border-radius: 25px;
+  background: #fffffff2;
+  border: 1px solid white;
+  color: #5e5060;
+  font:
+    normal clamp(16px, 1.25vw, 19px)/1.3 'SanJiFangYuanFont',
+    'Microsoft YaHei UI',
+    sans-serif;
+  box-shadow: 0 3px 12px #7d50651c;
+  transition: translate 0.2s;
+}
+.pet-action svg {
+  color: hsl(var(--hue) 75% 67%);
+  font-size: 0.9em;
+}
+.pet-action span {
+  position: relative;
+  width: 32px;
+  height: 18px;
+  border-radius: 12px;
+  background: #ded9e3;
+  transition: background 0.2s;
+}
+.pet-action span::after {
+  content: '';
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  top: 2px;
+  left: 2px;
+  background: white;
+  box-shadow: 0 1px 3px #58426132;
+  transition: translate 0.2s;
+}
+.pet-action[aria-checked='true'] span {
+  background: hsl(var(--hue) 85% 68%);
+}
+.pet-action[aria-checked='true'] span::after {
+  translate: 14px 0;
+}
+.pet-action:hover:not(:disabled) {
+  translate: 0 -2px;
+  background: white;
+}
+.empty {
+  grid-column: 2/-1;
+}
+.empty {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: white;
-  font-size: 12px;
-  animation: sync-pulse 1.5s ease-in-out infinite;
+  flex-direction: column;
+  gap: 12px;
+}
+.empty img {
+  height: 120px;
+}
+.assistant-menu {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  padding: 6px;
+}
+.assistant-menu {
+  position: fixed;
+  z-index: 1100;
+  width: 136px;
+  box-shadow: 0 4px 20px #33374520;
+}
+.assistant-menu button {
+  width: 100%;
+  text-align: left;
+  border-radius: 10px;
+  padding: 9px 12px;
+}
+.assistant-menu button:hover:not(:disabled) {
+  background: #fff3f6;
 }
 
-@keyframes sync-pulse {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
-  50% {
-    transform: scale(1.1);
-    opacity: 0.8;
+.harmony .manager-layout {
+  grid-template-columns: 22% minmax(0, 1fr) 39%;
+}
+.harmony .panel,
+.harmony .empty {
+  background: var(--sheet);
+  backdrop-filter: var(--glass-filter);
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--glass-shadow);
+}
+.harmony .roster {
+  background: var(--veil);
+}
+.harmony .profile {
+  background: linear-gradient(140deg, #fff9fcde, #fffefdce 55%, #fffafbd9);
+}
+.harmony .facts > div {
+  box-shadow: inset 0 1px 3px #72538509;
+}
+.harmony .bio {
+  padding-bottom: 10px;
+  color: #574f63;
+  line-height: 1.9;
+}
+.harmony .poster {
+  margin: -7vh calc(-1 * clamp(24px, 3vw, 64px)) calc(-1 * clamp(104px, 15vh, 130px)) 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+  overflow: clip;
+}
+.harmony .poster::before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  inset: 3% -3% 0 -8%;
+  background: radial-gradient(
+    ellipse closest-side,
+    hsl(var(--hue) 93% 84% / 0.79),
+    hsl(var(--hue) 97% 91% / 0.4) 70%,
+    transparent
+  );
+}
+.harmony .scallop,
+.harmony .streamers g:last-child {
+  display: none;
+}
+.harmony .halo {
+  top: 46%;
+  left: 46%;
+  width: min(88%, 62vh);
+  border: 1px solid #ffffffa3;
+  outline: 0;
+  background: radial-gradient(ellipse, #fffc, #fff3);
+}
+.harmony .halo::before,
+.harmony .halo::after {
+  content: '';
+  position: absolute;
+  inset: -3%;
+  border: 1px dashed #fffc;
+  border-radius: 50%;
+}
+.harmony .halo::after {
+  inset: 8% -7%;
+  border: 1.5px solid #fffd;
+  transform: rotate(-36deg);
+}
+.harmony .melody {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.harmony .streamers {
+  inset: 0 3% 9% -5%;
+  filter: drop-shadow(0 2px 6px #ac658f3b);
+}
+.harmony .character {
+  top: auto;
+  bottom: 0;
+  left: -7%;
+  width: 105%;
+  height: 100%;
+  object-position: 50% bottom;
+  filter: drop-shadow(0 1px 1px #fffe) drop-shadow(-4px 14px 18px #79476e35);
+}
+.harmony .character.office {
+  top: 0;
+  bottom: auto;
+  height: 132%;
+  object-position: 50% top;
+}
+.harmony .character.custom {
+  height: 92%;
+  width: 93%;
+  left: 0;
+  object-position: center;
+  mask-image: linear-gradient(transparent, black 6%, black 92%, transparent);
+}
+.harmony .bond {
+  top: 1%;
+  right: clamp(14px, 1.4vw, 36px);
+  border: 1px solid #fff;
+  background: #fffc;
+  backdrop-filter: blur(12px);
+  box-shadow: var(--glass-shadow);
+}
+.harmony .pet-action {
+  left: 46%;
+  bottom: 120px;
+  background: #fffdfdf0;
+  padding: 11px 19px;
+  box-shadow: 0 4px 20px #76496930;
+}
+@media (max-width: 1000px) {
+  .harmony .manager-layout {
+    grid-template-columns: 22% minmax(0, 1fr) 36%;
   }
 }
+@media (max-height: 700px) {
+  .harmony .bio {
+    line-height: 1.75;
+  }
+  .harmony .poster {
+    margin-top: -6vh;
+  }
 
-.sync-progress-text {
-  font-size: 11px;
-  color: #fb7299;
-  font-weight: bold;
-  text-align: center;
+  .profile {
+    padding: 14px 19px;
+  }
+  .profile-top {
+    margin-bottom: 10px;
+  }
+  .identity span {
+    margin-top: 2px;
+  }
+  .identity h2 {
+    font-size: 25px;
+  }
+
+  .facts > div {
+    padding: 6px;
+    gap: 1px 6px;
+  }
+  h3 {
+    margin-top: 12px;
+  }
+  .bio {
+    margin: 5px 0 0;
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  .bond {
+    padding: 6px 9px;
+    gap: 3px 8px;
+  }
+}
+@media (max-width: 1000px) {
+  .manager-layout {
+    grid-template-columns: 20% minmax(0, 1fr) 36%;
+  }
+  .roster {
+    padding-inline: 10px;
+  }
+  .profile {
+    padding-inline: 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pose-enter-active,
+  .pose-leave-active {
+    transition: none;
+  }
 }
 </style>

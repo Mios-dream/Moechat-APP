@@ -66,7 +66,7 @@ console.log(`[检查] 共发现 ${channelsByValue.size} 个通道定义\n`)
 /** main 侧注册/发送标记 */
 const MAIN_HANDLE_RE = /(registerHandle|ipcMain\.handle)\(/
 const MAIN_ON_RE = /(registerOn|ipcMain\.on)\(/
-const MAIN_SEND_RE = /(webContents\.send|\.sender\.send)\(/
+const MAIN_SEND_RE = /(webContents\.send|\.sender\.send|windowRegistry\.broadcast)\(/
 
 /** preload / renderer 侧调用标记（用词边界匹配，兼容 `ipcRenderer\n  .invoke(` 链式调用） */
 const RENDERER_INVOKE_RE = /\binvoke\(/

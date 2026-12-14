@@ -10,6 +10,7 @@ export interface MotionExtraData {
 
 export interface ChatResultExtras {
   audio?: ArrayBuffer
+  voiceError?: string
   motion?: MotionExtraData
 }
 

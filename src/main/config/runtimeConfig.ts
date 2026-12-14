@@ -58,6 +58,11 @@ export function readRuntimeConfig(root: string): Config {
   }
   const config: unknown = parse(source)
   if (!isRecord(config)) throw new Error('运行配置必须是 YAML 对象')
+  // 旧版配置可能只包含模型服务。补齐语音字段，避免推理和设置页各用一套默认值。
+  const tts = config.TTS ?? {}
+  if (isRecord(tts) && (tts.genie == null || isRecord(tts.genie))) {
+    config.TTS = { ...tts, genie: { ...defaults.TTS.genie, ...tts.genie } }
+  }
   return config
 }
 

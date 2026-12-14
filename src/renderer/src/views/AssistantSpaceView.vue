@@ -1,1672 +1,684 @@
 <template>
-  <div id="background-container">
-    <div id="live2d-container">
-      <canvas id="l2d-canvas" :class="{ 'canvas-fade-in': modelLoaded }"></canvas>
-      <AssistantTips v-show="config.appSpeechBoard" :is-active="isTipsActive" font-size="20px">
-        {{ currentTip }}
-      </AssistantTips>
-      <ModelErrorDisplay v-if="showError" :visible="showError" :message="modelErrorMessage" />
-    </div>
-    <div id="toolbar-right-top">
-      <div class="diamond-button" @click="toggleAssistantSettings">
-        <font-awesome-icon icon="fa-solid fa-gear" />
-      </div>
-    </div>
-    <div id="toolbar-left-top">
-      <div id="assistant-love">
-        <div
-          class="head-img"
-          :style="{
-            backgroundImage: `url(${currentAssistant?.avatar ? 'app-resource://' + currentAssistant?.avatar : '../assets/images/assistant_avatar_small.png'})`
-          }"
-        ></div>
-        <div class="name">{{ currentAssistant?.name }}</div>
-        <div class="progress-container">
-          <div id="love-icon"><font-awesome-icon icon="fa-solid fa-heart" /></div>
-          <div class="progress-bar-background">
-            <div class="progress-bar-fill" :style="{ width: `${currentLove}%` }"></div>
-          </div>
-        </div>
-        <div class="love-level">一级</div>
-      </div>
-    </div>
-    <div id="toolbar-right-bottom">
-      <div
-        class="circle-button diary-button"
-        :class="{ 'is-locked': !canViewDiary }"
-        :title="canViewDiary ? '查看日记' : '好感度达到 100 后可查看日记'"
-        @click="handleDiaryClick"
-      >
-        <font-awesome-icon icon="fa-solid fa-book" />
-      </div>
-      <div class="circle-button" @click="showChatHistory">
-        <font-awesome-icon icon="fa-solid fa-message" />
-      </div>
-
-      <div class="circle-button" @click="switchChatBox">
-        <font-awesome-icon icon="fa-solid fa-comments" />
-      </div>
-    </div>
-
-    <ChatBox
-      :is-visible="isVisible"
-      :loading="chatLoading"
-      @send="handleChatBoxSend"
-      @cancel="handleChatBoxCancel"
+  <div class="room" :class="[phase, { 'is-chatting': chatOpen }]">
+    <RoomScenery :phase="phase" />
+    <RoomCharacter
+      ref="character"
+      :assistant="name"
+      :locked="locked"
+      :idle="active && !chatOpen && !diaryOpen && !preferences"
+      @talk="talk"
+      @manage="manage"
     />
-    <teleport to="body">
-      <transition name="modal-fade">
-        <div v-if="showHistoryModal" class="modal-overlay" @click="closeHistoryModal">
-          <div class="chat-history-modal" @click.stop>
-            <div class="modal-header">
-              <div class="modal-header-left">
-                <button
-                  class="modal-header-btn clear-btn"
-                  title="清空聊天记录"
-                  @click="handleClearHistory"
-                >
-                  <font-awesome-icon icon="trash" />
-                </button>
-              </div>
-              <h2>聊天历史</h2>
-              <div class="modal-header-right" />
-            </div>
-            <div class="modal-body">
-              <div v-if="historyLoading" class="no-history">正在加载聊天历史...</div>
-              <div v-else-if="historyError" class="no-history">{{ historyError }}</div>
-              <div v-else-if="chatHistory.length === 0" class="no-history">暂无聊天历史</div>
-              <div v-else class="history-list">
-                <template v-for="(turn, index) in historyDisplayItems" :key="index">
-                  <ChatTurnItem
-                    :turn="turn"
-                    :avatar-url="avatarUrl"
-                    :assistant-name="assistantName"
-                    :avatar-size="45"
-                    :show-timestamp="true"
-                  />
-                </template>
-              </div>
-            </div>
-          </div>
-        </div>
-      </transition>
-      <DiaryNotebookModal
-        :visible="showDiaryModal"
-        :loading="diaryLoading"
-        :error="diaryError"
-        :records="diaryRecords"
-        :pagination="diaryPagination"
-        :format-timestamp="formatDiaryTimestamp"
-        @close="closeDiaryModal"
-      />
-    </teleport>
-    <BlurModal v-model="isVisibleSetting" @close="closeHistoryModal">
-      <div class="setting-container">
-        <div class="setting-title">助手设置</div>
-        <div class="setting-item">
-          <form class="setting-from">
-            <label for="lock-assistant">锁定助手位置</label>
-            <ToggleSwitch v-model="isLocked" />
-          </form>
-          <div class="divider"></div>
-          <form class="setting-from">
-            <div class="title">
-              <label for="wakeword">语音唤醒</label>
-              <div class="description">呼唤助手名字时将自动启动聊天</div>
-            </div>
-            <ToggleSwitch
-              v-model="config.autoChat"
-              @update:model-value="(v) => change('autoChat', v)"
-            />
-          </form>
-          <div class="divider"></div>
-          <form class="setting-from">
-            <div class="title">
-              <label for="app-speech-board">应用内台词板</label>
-              <div class="description">在应用内显示助手台词板</div>
-            </div>
-            <ToggleSwitch
-              :model-value="config.appSpeechBoard"
-              @update:model-value="(v) => change('appSpeechBoard', v)"
-            />
-          </form>
-          <div class="divider"></div>
-          <form class="setting-from">
-            <div class="title">
-              <label for="desktop-speech-board">桌面台词板</label>
-              <div class="description">在桌面显示助手台词板</div>
-            </div>
-            <ToggleSwitch
-              :model-value="config.desktopSpeechBoard"
-              @update:model-value="(v) => change('desktopSpeechBoard', v)"
-            />
-          </form>
-          <div class="divider"></div>
-          <form class="setting-from">
-            <label for="assistant-volume">助手音量</label>
-            <div style="width: 200px">
-              <VolumeSlider v-model="volume" label="" :min="0" :max="100" :step="1" unit="" />
-            </div>
-          </form>
-          <div class="divider"></div>
-          <form class="setting-from">
-            <label for="reset-assistant">重设助手位置</label>
-            <RoundedButton @click="resetModelPosition">重设</RoundedButton>
-          </form>
-        </div>
-        <div class="setting-title">互动设置</div>
-        <div class="setting-item">
-          <form class="setting-from">
-            <div class="title">
-              <label for="idle-event">随机行为</label>
-              <div class="description">助手偶尔会和阁下产生互动</div>
-            </div>
-            <ToggleSwitch
-              :model-value="config.idleEvent"
-              @update:model-value="(v) => change('idleEvent', v)"
-            />
-          </form>
-          <div class="divider"></div>
-          <form class="setting-from">
-            <div class="title">
-              <label for="quiet-mode">安静模式</label>
-              <div class="description">开启后暂停所有自动交互</div>
-            </div>
-            <ToggleSwitch
-              :model-value="config.quietMode"
-              @update:model-value="(v) => change('quietMode', v)"
-            />
-          </form>
-          <div class="divider"></div>
-          <form class="setting-from">
-            <div class="title">
-              <label for="lock-assistant">系统行为</label>
-              <div class="description">助手会响应系统事件</div>
-            </div>
-            <ToggleSwitch v-model="isLocked" />
-          </form>
-          <div class="divider"></div>
-          <form class="setting-from">
-            <div class="title">
-              <label for="lock-assistant">触摸反应</label>
-              <div class="description">助手会对触摸做出响应</div>
-            </div>
-            <ToggleSwitch v-model="isLocked" />
-          </form>
-          <div class="divider"></div>
-          <form class="setting-from">
-            <div class="title">
-              <label for="lock-assistant">特殊语音</label>
-              <div class="description">助手会对和阁下说早安，晚安</div>
-            </div>
-            <ToggleSwitch v-model="isLocked" />
-          </form>
-          <div class="divider"></div>
-          <form class="setting-from">
-            <div class="title">
-              <label for="initiative-level">主动等级</label>
-              <div class="description">控制助手主动发起交互的频率</div>
-            </div>
-            <div class="initiative-slider-wrapper">
-              <input
-                id="initiative-level"
-                class="initiative-slider"
-                type="range"
-                min="0"
-                max="2"
-                step="1"
-                :value="initiativeLevelIndex"
-                @input="handleInitiativeChange"
-              />
-              <span class="initiative-value">{{ currentLevelLabel }}</span>
-            </div>
-          </form>
-        </div>
-        <div class="setting-title">其他设置</div>
-        <div class="setting-item">
-          <form class="setting-from">
-            <div class="title">
-              <label for="chat-shortcut">聊天快捷键</label>
-              <div class="description">设置桌宠模式下唤起聊天框的快捷键</div>
-            </div>
-            <input
-              id="chat-shortcut"
-              v-model="chatShortcut"
-              class="setting-input"
-              type="text"
-              placeholder="例如：Alt+A"
-              readonly
-              @click="startCaptureShortcut"
-            />
-          </form>
-          <div class="divider"></div>
-          <form class="setting-from">
-            <div class="title">
-              <label for="render-fps">渲染帧率</label>
-              <div class="description">调整助手渲染帧率，帧率越高越流畅</div>
-            </div>
-            <FpsSelector
-              :model-value="config.renderFps"
-              @update:model-value="(v) => change('renderFps', v)"
-            />
-          </form>
-        </div>
+    <button
+      class="profile floating"
+      aria-label="助手管理"
+      :title="name ? '好感度 ' + displayLove + ' / 100，点击管理助手' : '挑选助手'"
+      @click="manage"
+    >
+      <img :src="avatar" alt="" @error="avatarFailed = true" />
+      <span class="identity">
+        <strong>{{ name || (loading ? '正在准备房间…' : '选择助手') }}</strong>
+        <span v-if="name" class="affinity">
+          <font-awesome-icon icon="heart" />
+          <span class="meter"><span :style="{ width: love + '%' }" /></span>
+          {{ displayLove }}
+        </span>
+        <small v-else>助手管理</small>
+      </span>
+      <font-awesome-icon icon="chevron-right" />
+    </button>
+    <div v-if="!chatOpen" class="tools">
+      <button
+        class="time floating"
+        aria-label="切换房间光照"
+        title="切换房间光照"
+        :aria-expanded="lightOpen"
+        @click="lightOpen = !lightOpen"
+      >
+        <font-awesome-icon :icon="icons[phase]" />
+        <time>{{ clock }}</time>
+        <span>{{ labels[phase] }}</span>
+        <font-awesome-icon icon="chevron-down" />
+      </button>
+      <button
+        class="preferences floating"
+        title="助手设置"
+        aria-label="助手设置"
+        @click="preferences = true"
+      >
+        <font-awesome-icon icon="sliders" />
+      </button>
+      <div v-if="lightOpen" class="choices" role="group" aria-label="光照时段">
+        <button
+          v-for="(label, mode) in labels"
+          :key="mode"
+          :aria-pressed="lighting === mode"
+          @click="setLighting(mode)"
+        >
+          <font-awesome-icon :icon="icons[mode]" />{{ label }}
+          <font-awesome-icon v-if="lighting === mode" icon="check" />
+        </button>
       </div>
-    </BlurModal>
+    </div>
+    <template v-if="!chatOpen">
+      <button class="talk tag" @click="talk">
+        <span class="tag-icon"><font-awesome-icon icon="comment-dots" /></span>
+        {{ name ? '对话' : '挑选助手' }}
+      </button>
+      <button class="diary" aria-label="日记" @click="openDiary">
+        <DiaryBook />
+        <span class="tag">
+          <span class="tag-icon"><font-awesome-icon icon="book" /></span>日记
+        </span>
+      </button>
+      <button
+        v-if="phase === 'night' && name && !noteSaved"
+        class="note"
+        aria-label="夜间便签"
+        title="打开今晚的便签"
+        @click="openNote"
+      >
+        <span class="paper"><font-awesome-icon :icon="faMoon" /> <span>给你</span></span>
+        <span class="pin" />
+        <span class="spark">✦</span>
+      </button>
+    </template>
+    <AssistantTips
+      v-show="!chatOpen && !diaryOpen && !preferences && config.appSpeechBoard"
+      font-size="16px"
+    />
+    <div v-if="status || voiceError" class="status" role="status">
+      {{ status || voiceError }}
+      <button v-if="voiceError && !status" @click="settings('voice')">前往设置</button>
+      <button v-if="!status" aria-label="关闭提示" @click="voiceError = ''">
+        <font-awesome-icon icon="xmark" />
+      </button>
+    </div>
+    <RoomChat
+      v-if="name"
+      :key="name"
+      :visible="chatOpen"
+      :assistant="name"
+      :avatar="avatar"
+      @close="chatOpen = false"
+      @saved="saved"
+      @settings="settings"
+    />
+    <DiaryNotebookModal
+      :visible="diaryOpen"
+      :assistant="name"
+      :love="love"
+      @close="diaryOpen = false"
+    />
+    <RoomPreferences
+      v-if="preferences"
+      v-model:locked="locked"
+      @reset="character?.reset()"
+      @close="preferences = false"
+    />
   </div>
 </template>
-
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, Ref, watch, computed } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { storeToRefs } from 'pinia'
+import { faMoon } from '@fortawesome/free-solid-svg-icons/faMoon'
+import { useConfigStore } from '../stores/useConfigStore'
 import { ChatManager } from '../chat/ChatManager'
 import { Live2DManager } from '../services/Live2dManager'
-import AssistantTips from '../components/AssistantTips.vue'
-import ModelErrorDisplay from '../components/main/ModelErrorDisplay.vue'
-import BlurModal from '../components/BlurModal.vue'
-import ToggleSwitch from '../components/ToggleSwitch.vue'
-import VolumeSlider from '../components/VolumeSlider.vue'
-import RoundedButton from '../components/RoundedButton.vue'
-import FpsSelector from '../components/FpsSelector.vue'
-import { useConfigStore } from '../stores/useConfigStore'
-import { storeToRefs } from 'pinia'
-import { AssistantInfo, AssistantManager } from '../services/assistantManager'
-import ChatBox from '../components/ChatBox.vue'
-import ChatTurnItem from '../components/ChatTurnItem.vue'
-import DiaryNotebookModal from '../components/main/DiaryNotebookModal.vue'
-import { InteractionSystem } from '@renderer/core/interaction/InteractionSystem'
+import { AssistantManager, type AssistantInfo } from '../services/assistantManager'
 import { VoicePipelineService } from '../services/VoicePipelineService'
-import type { ChatMessage, ChatMessageKind, ContentPart, ToolCall } from '@shared/types/chat'
-import { normalizeContent } from '../chat/contentNormalizer'
-import { groupChatTurns } from '../chat/toolGrouping'
+import { InteractionSystem } from '../core/interaction/InteractionSystem'
+import DiaryNotebookModal from '../components/main/DiaryNotebookModal.vue'
+import AssistantTips from '../components/AssistantTips.vue'
+import RoomCharacter from '../components/room/RoomCharacter.vue'
+import RoomScenery from '../components/room/RoomScenery.vue'
+import RoomChat from '../components/room/RoomChat.vue'
+import RoomPreferences from '../components/room/RoomPreferences.vue'
+import DiaryBook from '../components/room/DiaryBook.vue'
+import { dayKey, readLighting, roomPhase, type Lighting } from '../components/room/roomTime'
+import { nightPrompt, roomDraft } from '../components/room/roomDraft'
+import defaultAvatar from '../assets/images/assistant_avatar_medium.png'
 
-const configStore = useConfigStore()
-const { config } = storeToRefs(configStore)
 const route = useRoute()
 const router = useRouter()
-
-// 模型加载状态
-const modelLoaded = ref(false)
-const showError = ref(false)
-const modelErrorMessage = ref('')
-
-// 消息是否显示
-const isTipsActive: Ref<boolean> = ref(false)
-// 当前消息
-const currentTip: Ref<string> = ref('')
-// 对话框是否显示
-const isVisible = ref(false)
-// 聊天加载状态
-const chatLoading = ref(false)
-
-// 是否显示设置菜单
-const isVisibleSetting = ref(false)
-// 音量
-const volume = ref(80)
-
-// 模型设置
-const isLocked = ref(true)
-
-/** 聊天历史单项类型（展示层：时间戳解析为本地 Date） */
-interface HistoryItem {
-  kind: ChatMessageKind
-  content: string | ContentPart[] | null
-  timestamp: Date | null
-  tool_calls?: ToolCall[]
-  tool_call_id?: string
-}
-
-// 聊天历史
-const showHistoryModal = ref(false)
-const chatHistory = ref<HistoryItem[]>([])
-
-/** 预处理：按对话回合分组（工具调用与逐句回复收拢到同一回合），规则与工具栏窗口保持一致 */
-const historyDisplayItems = computed(() => groupChatTurns(chatHistory.value))
-const historyLoading = ref(false)
-const historyError = ref('')
-
-// 日记
-const showDiaryModal = ref(false)
-const diaryLoading = ref(false)
-const diaryError = ref('')
-const diaryLoaded = ref(false)
-// 是否正在提示用户日记访问受限（避免重复提示）
-const isDiaryPrompting = ref(false)
-const diaryRecords = ref<
-  Array<{
-    day: string
-    summary: string
-    facts: string
-    dayLastTimestamp: string
-    dayLastTimestampSec: number
-  }>
->([])
-const diaryPagination = ref({
-  total: 0,
-  count: 0,
-  offset: 0,
-  limit: 20
-})
-
-// 聊天快捷键
-const chatShortcut = ref('')
-// 是否正在捕获快捷键
-const isCapturingShortcut = ref(false)
-
-// 组件实例
-const live2DManager = Live2DManager.getInstance()
-const chatService = ChatManager.getInstance()
-// 聊天框 IPC 事件监听清理函数数组
-// 助手数据更新事件监听清理函数
-let removeDataUpdated: () => void = () => {}
-// 助手资源下载进度事件监听清理函数
-let removeDownloadProgress: () => void = () => {}
-const assistantManager = AssistantManager.getInstance()
-// 获取交互系统实例
-const interactionSystem = InteractionSystem.getInstance()
-// 统一音频管线实例
-const voicePipeline = VoicePipelineService.getInstance()
-const currentAssistant: Ref<AssistantInfo | null> = ref(null)
-
-const avatarUrl = computed(() => {
-  if (currentAssistant.value?.avatar) {
-    return 'app-resource://' + currentAssistant.value.avatar
-  }
-  return '../assets/images/assistant_avatar_small.png'
-})
-
-const assistantName = computed(() => currentAssistant.value?.name ?? '助手')
-
-// 当前助手的好感度（范围 -50~100，低于 0 按 0 显示，最大 100%）
-const currentLove = computed(() =>
-  Math.max(0, Math.min(100, currentAssistant.value?.userState.love ?? 0))
+const { config } = storeToRefs(useConfigStore())
+const manager = AssistantManager.getInstance()
+const chat = ChatManager.getInstance()
+const interaction = InteractionSystem.getInstance()
+const voice = VoicePipelineService.getInstance()
+const live = Live2DManager.getInstance()
+const current = ref<AssistantInfo | null>(null)
+const loading = ref(true)
+const avatarFailed = ref(false)
+const name = computed(() => current.value?.name || '')
+const avatar = computed(() =>
+  !avatarFailed.value && current.value?.avatar
+    ? 'app-resource://' + current.value.avatar
+    : defaultAvatar
 )
-const canViewDiary = computed(() => currentLove.value > 30)
-
-// 将任意数值限制在0到1之间
-function clampVolume(value: number): number {
-  return Math.max(0, Math.min(1, Number.isFinite(value) ? value : 0))
+const love = computed(() => Math.min(100, Math.max(0, current.value?.userState?.love ?? 0)))
+const displayLove = computed(() => Math.round(love.value * 100) / 100)
+const character = ref<InstanceType<typeof RoomCharacter>>()
+const locked = ref(true)
+const preferences = ref(false)
+const chatOpen = ref(false)
+const diaryOpen = ref(false)
+const lightOpen = ref(false)
+const noteSaved = ref(false)
+const voiceError = ref('')
+const status = ref('')
+const now = ref(new Date())
+const today = computed(() => dayKey(now.value))
+const clock = computed(() =>
+  now.value.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+)
+const lighting = ref<Lighting>(readLighting())
+const labels = { auto: '跟随系统时间', day: '日间', dusk: '傍晚', night: '夜间' }
+const icons = { auto: 'clock', day: 'sun', dusk: 'cloud-sun', night: faMoon }
+const phase = computed(() => roomPhase(now.value, lighting.value))
+const foreground = ref(!document.hidden)
+const active = computed(() => Boolean(name.value) && foreground.value && !config.value.quietMode)
+let timer: ReturnType<typeof setInterval>
+let dismiss: ReturnType<typeof setTimeout>
+let offUpdate: () => void
+let offVoice: () => void
+let stopped = false
+function setLighting(mode: Lighting): void {
+  lighting.value = mode
+  localStorage.setItem('room.lighting', mode)
+  lightOpen.value = false
 }
-
-/**
- *  将存储的音量值规范化为 0.0-1.0 范围，兼容旧配置格式
- * @param value
- */
-function normalizeStoredVolume(value: number): number {
-  if (!Number.isFinite(value)) {
-    return 0.8
+function manage(): void {
+  void router.replace({ name: 'tabs', query: { tab: 'assistant-manager' } })
+}
+function settings(section: 'voice' | 'model'): void {
+  void router.replace({ name: 'tabs', query: { tab: 'setting', section } })
+}
+function talk(): void {
+  if (!name.value) {
+    if (!loading.value) manage()
+    return
   }
-  return clampVolume(value)
+  lightOpen.value = false
+  chatOpen.value = true
 }
-
-/**
- * 将 0.0-1.0 的标准化值转换为 0-100 的百分比值
- * @param value - 标准化值（0.0-1.0）
- * @returns 百分比值（0-100）
- */
-function normalizedToPercent(value: number): number {
-  return Math.round(normalizeStoredVolume(value) * 100)
-}
-
-/**
- * 将 0-100 的百分比值转换为 0.0-1.0 的标准化值
- * @param value - 百分比值（0-100）
- * @returns 标准化值（0.0-1.0）
- */
-function percentToNormalized(value: number): number {
-  return clampVolume(value / 100)
-}
-
-async function loadLive2DModel(): Promise<boolean> {
-  try {
-    // 重载前销毁上一次的模型与渲染器实例，避免重复初始化同一画布
-    live2DManager.destroy()
-
-    // 应用配置中的渲染帧率，init 内部会以当前 this.fps 设置 ticker
-    live2DManager.setFPS(config.value.renderFps)
-
-    const assistantAssets = await assistantManager.getAssistantAssets()
-
-    if (assistantAssets && assistantAssets.live2d.modelJsonPath) {
-      // 初始化Live2D模型
-      await live2DManager.init(
-        'l2d-canvas',
-        'app-resource://' + assistantAssets.live2d.modelJsonPath
-      )
-    } else {
-      // 无当前助手或无可用模型：加载默认模型并进入禁用模式（静止状态），
-      // 禁用特效由后续版本接管表现。
-      await live2DManager.init('l2d-canvas', './turong/turong.model3.json')
-      live2DManager.disabledModel()
-    }
-
-    live2DManager.initListeners()
-    live2DManager.setLocked(isLocked.value)
-
-    // 模型加载成功，淡入显示
-    modelLoaded.value = true
-    showError.value = false
-    return true
-  } catch (error) {
-    console.error('加载Live2D模型失败:', error)
-    showError.value = true
-    return false
+function openDiary(): void {
+  if (!name.value) {
+    manage()
+    return
   }
+  diaryOpen.value = true
 }
-
-async function sendOnboardingWelcomeIfNeeded(): Promise<void> {
-  const fromRoute = route.query.welcome === 'true'
-  if (fromRoute) {
-    await chatService.sendMessage('您好，阁下！初次见面，请多指教！我想陪伴阁下度过今后的每一天！')
-
-    // 欢迎语只需要触发一次，触发后移除路由标记，避免切换 tab 重复触发
-    const restQuery = { ...route.query }
-    delete restQuery.welcome
-    await router.replace({
-      path: route.path,
-      query: restQuery
-    })
+function openNote(): void {
+  const draft = roomDraft(name.value)
+  draft.note ??= { day: today.value, prompt: nightPrompt(today.value), lines: [] }
+  talk()
+}
+function saved(day: string, openBook: boolean): void {
+  if (today.value === day) noteSaved.value = true
+  if (!openBook) return
+  chatOpen.value = false
+  diaryOpen.value = true
+}
+function outside(event: PointerEvent): void {
+  if (!(event.target as Element).closest('.tools')) lightOpen.value = false
+}
+function keydown(event: KeyboardEvent): void {
+  if (event.key !== 'Escape' || diaryOpen.value || preferences.value) return
+  if (lightOpen.value) lightOpen.value = false
+  else if (chatOpen.value) {
+    voice.cancelTranscription()
+    chatOpen.value = false
   }
 }
-
-/**
- * 注册由事件系统驱动的 Live2D 表现副作用。
- * 事件处理器只声明 Live2D 动作，具体模型调用集中在页面初始化阶段绑定。
- */
-function registerLive2DEffects(): void {
-  const effectDispatcher = interactionSystem.getEffectDispatcher()
-  effectDispatcher.register('live2d.enterSleep', () => live2DManager.enterSleepMode())
-  effectDispatcher.register('live2d.exitSleep', () => live2DManager.exitSleepMode())
+function visibility(): void {
+  now.value = new Date()
+  foreground.value = !document.hidden
+  window.api.assistant.setRoomActive(foreground.value)
 }
 
-/**
- * 注册 Live2D 点击/抚摸回调。
- * 睡眠模式下触摸有 70% 概率触发唤醒，30% 概率保留原交互逻辑。
- */
-function registerLive2DInteractionBridge(): void {
-  const partEventMap = {
-    head: 'live2d.hit.part.head',
-    face: 'live2d.hit.part.face',
-    body: 'live2d.hit.body',
-    hand: 'live2d.hit.part.hand',
-    leg: 'live2d.hit.part.leg',
-    'head.light': 'live2d.stroke.head.light',
-    'head.heavy': 'live2d.stroke.head.heavy'
-  }
-
-  live2DManager.onTap((partName) => {
-    if (interactionSystem.isSleepMode() && Math.random() < 0.7) {
-      interactionSystem.triggerEvent('sleep.wakeup')
-      return
-    }
-    interactionSystem.triggerEvent(partEventMap[partName])
+watch([name, today, phase], async ([assistant, day, period], _, onCleanup) => {
+  noteSaved.value = false
+  if (!assistant || period !== 'night') return
+  noteSaved.value = true
+  let stale = false
+  onCleanup(() => {
+    stale = true
   })
-}
-
+  try {
+    const page = await window.moechatRuntime.readDiary({ kind: 'note', startDay: day, endDay: day })
+    if (!stale && page.assistant === assistant) noteSaved.value = page.total > 0
+  } catch (error) {
+    if (!stale) noteSaved.value = false
+    console.warn('读取便签状态失败', error)
+  }
+})
+watch(name, (next, old) => {
+  avatarFailed.value = false
+  diaryOpen.value = false
+  chatOpen.value = false
+  if (old) chat.interruptCurrentPlayback()
+  if (next && route.query.welcome === 'true') {
+    const greeting = '您好，阁下！初次见面，请多指教！'
+    status.value = greeting
+    dismiss = setTimeout(() => {
+      status.value = ''
+    }, 5500)
+    void chat.sendMessage(greeting)
+    const query = { ...route.query }
+    delete query.welcome
+    void router.replace({ name: 'tabs', query })
+  }
+})
+watch(active, (enabled) => {
+  if (enabled && !interaction.getStatus().isRunning) interaction.start()
+  if (!enabled && interaction.getStatus().isRunning) interaction.stop()
+})
+watch([active, () => config.value.autoChat, name], async ([enabled, listen], _, onCleanup) => {
+  voiceError.value = ''
+  if (!enabled || !listen) {
+    voice.disconnectAll()
+    void voice.stopCapture()
+    return
+  }
+  let stale = false
+  onCleanup(() => {
+    stale = true
+  })
+  try {
+    await voice.startCapture()
+    if (!stale) voice.connectVoice()
+  } catch (error) {
+    if (!stale) voiceError.value = '无法开启语音唤醒。' + (error as Error).message
+  }
+})
 onMounted(async () => {
-  currentAssistant.value = await assistantManager.getCurrentAssistant()
-  // 从配置加载快捷键设置
-  chatShortcut.value = config.value.chatShortcut
-
-  // 当前窗口显示时隐藏助手窗口
-  window.api.assistant.closeAssistant()
-
-  loadLive2DModel().then(async (code) => {
-    // 模型加载成功后再发送欢迎语并启动交互系统，确保欢迎语的动作和语音能够正常播放
-    if (!code) {
-      return
-    }
-    await sendOnboardingWelcomeIfNeeded()
-    registerLive2DEffects()
-    registerLive2DInteractionBridge()
-
-    // 读取配置中的睡眠状态，自动应用睡眠模式
-    if (config.value.sleepMode) {
-      live2DManager.enterSleepMode()
-    }
-
-    if (!config.value.quietMode) {
-      interactionSystem.start()
-    }
-
-    await syncVoiceState()
+  const effects = interaction.getEffectDispatcher()
+  effects.register('live2d.enterSleep', () => live.enterSleepMode())
+  effects.register('live2d.exitSleep', () => live.exitSleepMode())
+  document.addEventListener('visibilitychange', visibility)
+  document.addEventListener('pointerdown', outside)
+  window.addEventListener('keydown', keydown)
+  visibility()
+  timer = setInterval(() => {
+    now.value = new Date()
+  }, 10000)
+  let updated = false
+  offUpdate = window.api.assistant.onAssistantDataUpdated(({ currentAssistant }) => {
+    updated = true
+    current.value = currentAssistant
+    loading.value = false
   })
-
-  // 监听助手数据更新事件：同步完成或助手切换后刷新当前助手，并重新加载模型。
-  // 组件仅在 mount 时读取一次当前助手，若不订阅则后台同步完成后一直停留空态。
-  removeDataUpdated = window.api.assistant.onAssistantDataUpdated(async (payload) => {
-    const nextAssistant = payload.currentAssistant
-    if (nextAssistant?.name === currentAssistant.value?.name) {
-      return
-    }
-    currentAssistant.value = nextAssistant
-    // 助手变化（含从无到有）时重新加载模型；无助手时进入默认模型禁用态
-    modelLoaded.value = false
-    await loadLive2DModel()
+  offVoice = window.moechatRuntime.onVoice((event) => {
+    if (event.type === 'error' && !chatOpen.value)
+      voiceError.value = '语音识别失败。' + event.message
   })
-
-  // 监听资源下载进度：首次启动资源在后台下载，下载完成后才具备模型资源，
-  // 若模型尚未加载成功则重试加载。
-  removeDownloadProgress = window.api.assistant.onDownloadProgress((payload) => {
-    if (payload.status === 'completed' && !modelLoaded.value) {
-      void loadLive2DModel()
-    }
-  })
+  try {
+    const value = await manager.getCurrentAssistant()
+    if (!stopped && !updated) current.value = value
+  } catch (error) {
+    console.warn('无法读取当前助手', error)
+  } finally {
+    loading.value = false
+  }
 })
-
 onUnmounted(() => {
-  const tabs = document.getElementById('tabs-container')
-  tabs!.style.opacity = '1'
-  // 中断正在进行的语音播放
-  chatService.interruptCurrentPlayback()
-  // 清理助手数据更新与下载进度事件监听
-  removeDataUpdated()
-  removeDownloadProgress()
-  if (configStore.config.assistantEnabled) {
-    window.api.assistant.openAssistant()
-  }
-  interactionSystem.stop()
-  voicePipeline.disconnectAll()
-  voicePipeline.stopCapture()
-  live2DManager.destroy()
+  stopped = true
+  clearInterval(timer)
+  clearTimeout(dismiss)
+  document.removeEventListener('visibilitychange', visibility)
+  document.removeEventListener('pointerdown', outside)
+  window.removeEventListener('keydown', keydown)
+  offUpdate?.()
+  offVoice?.()
+  if (interaction.getStatus().isRunning) interaction.stop()
+  voice.disconnectAll()
+  void voice.stopCapture()
+  chat.interruptCurrentPlayback()
+  window.api.assistant.setRoomActive(false)
 })
-
-function switchChatBox(): void {
-  const tabs = document.getElementById('tabs-container')
-
-  if (isVisible.value) {
-    isVisible.value = !isVisible.value
-    tabs!.style.opacity = '1'
-  } else {
-    isVisible.value = !isVisible.value
-    tabs!.style.opacity = '0'
-  }
-}
-
-/**
- * 处理 ChatBox 组件发出的发送消息事件。
- * 与桌面宠物的 ChatBoxView 不同，助手空间内的 ChatBox 通过 emit 直连，
- * 不经过 IPC 广播，避免与 AssistantView 重复处理。
- */
-async function handleChatBoxSend(text: string): Promise<void> {
-  chatLoading.value = true
-  try {
-    const isSleepMode = interactionSystem.isSleepMode()
-    await chatService.chat(text, isSleepMode)
-  } finally {
-    chatLoading.value = false
-  }
-}
-
-/** 处理 ChatBox 组件发出的取消消息事件。 */
-function handleChatBoxCancel(): void {
-  chatService.interruptCurrentPlayback()
-}
-
-// 监听锁定状态变化
-watch(isLocked, (newValue) => {
-  live2DManager.setLocked(newValue)
-})
-// 监听音量变化
-watch(volume, (newVolume) => {
-  // 将 0-100 范围转换为 0.0-1.0 范围
-  const normalizedVolume = percentToNormalized(newVolume)
-  chatService.setVolume(normalizedVolume)
-  if (Math.abs(normalizeStoredVolume(config.value.volume) - normalizedVolume) > 0.0001) {
-    void configStore.updateConfig('volume', normalizedVolume)
-  }
-})
-
-watch(
-  () => config.value.volume,
-  (rawVolume) => {
-    const normalizedVolume = normalizeStoredVolume(rawVolume)
-    const sliderValue = normalizedToPercent(normalizedVolume)
-    if (volume.value !== sliderValue) {
-      volume.value = sliderValue
-    }
-
-    chatService.setVolume(normalizedVolume)
-
-    // 将旧格式体积值回写为标准 0-1，避免后续继续出现显示/设置不同步
-    if (Math.abs(rawVolume - normalizedVolume) > 0.0001) {
-      void configStore.updateConfig('volume', normalizedVolume)
-    }
-  },
-  { immediate: true }
-)
-
-/**
- * 更新配置项
- * @param key - 配置项键
- * @param value - 新值
- */
-function change<K extends keyof typeof config.value>(
-  key: K,
-  value: (typeof config.value)[K]
-): void {
-  configStore.updateConfig(key, value)
-}
-
-/** 主动等级映射：滑块索引 → 等级值 */
-const INITIATIVE_LEVELS = ['low', 'medium', 'high'] as const
-
-/** 主动等级中文标签 */
-const LEVEL_LABELS: Record<string, string> = {
-  low: '低',
-  medium: '中',
-  high: '高'
-}
-
-/** 当前配置中的主动等级对应的滑块索引 */
-const initiativeLevelIndex = computed(() => {
-  return INITIATIVE_LEVELS.indexOf(config.value.initiativeLevel)
-})
-
-/** 当前主动等级中文标签 */
-const currentLevelLabel = computed(() => {
-  return LEVEL_LABELS[config.value.initiativeLevel] || '中'
-})
-
-/** 处理主动等级滑块变更 */
-function handleInitiativeChange(event: Event): void {
-  const target = event.target as HTMLInputElement
-  const index = Number(target.value)
-  const level = INITIATIVE_LEVELS[index]
-  if (level) {
-    configStore.updateConfig('initiativeLevel', level)
-  }
-}
-
-/**
- * 显示聊天历史弹窗
- */
-function showChatHistory(): void {
-  // 显示聊天历史弹窗
-  showHistoryModal.value = true
-  void loadChatHistory()
-}
-
-async function handleDiaryClick(): Promise<void> {
-  if (canViewDiary.value) {
-    showDiaryModal.value = true
-    void loadDiaryRecords()
-    return
-  }
-
-  if (isDiaryPrompting.value) {
-    return
-  }
-
-  isDiaryPrompting.value = true
-  try {
-    if (chatService.getReplyStatus()) {
-      return
-    }
-
-    await chatService.interactionChat({
-      event_type: 'diary_access',
-      // 场景
-      scene: '用户尝试访问日记，但好感度不足，不要让用户偷看日记',
-      context: {},
-      generation_motion: false
-    })
-  } catch (error) {
-    console.error('日记访问提示失败:', error)
-  } finally {
-    isDiaryPrompting.value = false
-  }
-}
-
-async function loadDiaryRecords(forceReload: boolean = false): Promise<void> {
-  if (diaryLoading.value) {
-    return
-  }
-
-  if (diaryLoaded.value && !forceReload) {
-    return
-  }
-
-  diaryLoading.value = true
-  diaryError.value = ''
-
-  try {
-    const page = await window.moechatRuntime.readDiary({
-      limit: diaryPagination.value.limit,
-      offset: 0
-    })
-
-    diaryRecords.value = page.data
-    diaryPagination.value = {
-      total: page.total,
-      count: page.count,
-      offset: page.offset,
-      limit: page.limit
-    }
-    diaryLoaded.value = true
-  } catch (error) {
-    console.error('加载助手日记失败:', error)
-    diaryError.value = '日记加载失败，请稍后再试'
-    diaryRecords.value = []
-  } finally {
-    diaryLoading.value = false
-  }
-}
-
-/**
- * 关闭聊天历史弹窗
- */
-function closeHistoryModal(): void {
-  // 关闭聊天历史弹窗
-  showHistoryModal.value = false
-}
-
-function closeDiaryModal(): void {
-  showDiaryModal.value = false
-}
-
-/**
- * 清空聊天记录：通过 ChatManager 清空本地 + 云端聊天记录。
- */
-async function handleClearHistory(): Promise<void> {
-  try {
-    await chatService.clearChatHistory()
-    // 清空本地历史显示
-    chatHistory.value = []
-  } catch (err) {
-    console.warn('清空聊天记录失败:', err)
-  }
-}
-
-/**
- * 加载聊天历史
- *
- * 优先展示 ChatManager 的本地缓存（保证与当前对话实时一致），
- * 再异步从后端 API 拉取完整记录补充。
- */
-async function loadChatHistory(): Promise<void> {
-  historyLoading.value = true
-  historyError.value = ''
-
-  try {
-    const history = await chatService.getChatHistory()
-    chatHistory.value = buildHistoryItems(history)
-  } catch (error) {
-    historyError.value = (error as Error).message
-  } finally {
-    historyLoading.value = false
-  }
-}
-
-function formatDiaryTimestamp(timestamp: string): string {
-  if (!timestamp) {
-    return '--:--'
-  }
-
-  const normalized = timestamp.replace(' ', 'T')
-  const parsed = new Date(normalized)
-  if (Number.isNaN(parsed.getTime())) {
-    return timestamp
-  }
-
-  return parsed.toLocaleString([], {
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit'
-  })
-}
-
-function buildHistoryItems(messages: ChatMessage[]): HistoryItem[] {
-  let lastTimestamp: Date | null = null
-
-  return messages.map((item) => {
-    // 优先使用后端展示历史提供的时间戳，缺失时从内容中的「当前时间」解析
-    const explicitTimestamp = parseIsoTimestamp(item.timestamp)
-    const parsedTimestamp = explicitTimestamp ?? parseTimestampFromContent(item.content ?? '')
-    let content: string | ContentPart[] | null = item.content ?? null
-    if (item.kind === 'user' && typeof item.content === 'string') {
-      // 移除旧版后端前缀
-      let cleanText = (
-        item.content.match(/用户对话内容或动作:\s*([\s\S]*?)$/)?.[1] || item.content
-      ).trim()
-      // 如果是纯字符串内容，尝试解析其中的 [图片:]/[文件:]/[附件:] 标记
-      const parsed = normalizeContent(cleanText)
-      if (parsed && parsed.length > 0) {
-        content = parsed
-      } else {
-        content = cleanText
-      }
-    }
-    if (parsedTimestamp) {
-      lastTimestamp = parsedTimestamp
-    }
-
-    return {
-      kind: item.kind,
-      content,
-      timestamp: parsedTimestamp || lastTimestamp,
-      ...(item.tool_calls ? { tool_calls: item.tool_calls } : {}),
-      ...(item.tool_call_id ? { tool_call_id: item.tool_call_id } : {})
-    }
-  })
-}
-
-/** 解析后端 ISO 时间戳字符串，非法或缺失时返回 null */
-function parseIsoTimestamp(raw: string | undefined): Date | null {
-  if (!raw) return null
-  const normalized = raw.replace(' ', 'T')
-  const parsed = new Date(normalized)
-  return Number.isNaN(parsed.getTime()) ? null : parsed
-}
-
-//格式化日期
-function parseTimestampFromContent(content: string | ContentPart[] | null): Date | null {
-  if (!content) return null
-  if (Array.isArray(content)) {
-    for (const part of content) {
-      if (part.type === 'text') {
-        const result = extractTimestamp(part.text)
-        if (result) return result
-      }
-    }
-    return null
-  }
-  return extractTimestamp(content)
-}
-
-function extractTimestamp(text: string): Date | null {
-  const matched = text.match(/当前时间[:：]\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})/)
-  if (!matched?.[1]) {
-    return null
-  }
-  const normalized = matched[1].replace(' ', 'T')
-  const parsed = new Date(normalized)
-  return Number.isNaN(parsed.getTime()) ? null : parsed
-}
-
-/**
- * 切换助手设置弹窗显示状态
- */
-function toggleAssistantSettings(): void {
-  // 显示助手设置弹窗
-  isVisibleSetting.value = !isVisibleSetting.value
-}
-
-/**
- * 重置模型位置
- */
-function resetModelPosition(): void {
-  // 重置模型位置
-  live2DManager.resetModelTransform()
-}
-
-/**
- * 开始捕获快捷键
- */
-function startCaptureShortcut(): void {
-  isCapturingShortcut.value = true
-  chatShortcut.value = '请按下快捷键...'
-
-  // 添加全局键盘事件监听器
-  document.addEventListener('keydown', handleKeyDown)
-  document.addEventListener('keyup', handleKeyUp)
-}
-
-// 处理键盘按下事件
-function handleKeyDown(event: KeyboardEvent): void {
-  // 阻止默认行为，避免触发浏览器快捷键
-  event.preventDefault()
-
-  // 只有在捕获模式下才处理
-  if (!isCapturingShortcut.value) return
-
-  // 收集按下的修饰键
-  const modifiers: string[] = []
-  if (event.ctrlKey) modifiers.push('Ctrl')
-  if (event.altKey) modifiers.push('Alt')
-  if (event.shiftKey) modifiers.push('Shift')
-  if (event.metaKey) modifiers.push('Meta')
-
-  // 获取主要按键（排除修饰键）
-  const key = event.key.length === 1 ? event.key.toUpperCase() : event.key
-
-  // 只有当有修饰键并且有主要按键时才更新显示
-  if (modifiers.length > 0 && key && !['Control', 'Alt', 'Shift', 'Meta'].includes(key)) {
-    const shortcut = [...modifiers, key].join('+')
-    chatShortcut.value = shortcut
-  } else if (modifiers.length > 0) {
-    // 只显示修饰键
-    chatShortcut.value = modifiers.join('+') + '+...'
-  }
-}
-
-// 处理键盘释放事件
-function handleKeyUp(event: KeyboardEvent): void {
-  // 只有在捕获模式下才处理
-  if (!isCapturingShortcut.value) return
-
-  // 收集按下的修饰键和主要按键
-  const modifiers: string[] = []
-  if (event.ctrlKey) modifiers.push('Ctrl')
-  if (event.altKey) modifiers.push('Alt')
-  if (event.shiftKey) modifiers.push('Shift')
-  if (event.metaKey) modifiers.push('Meta')
-
-  // 获取主要按键（排除修饰键）
-  const key = event.key.length === 1 ? event.key.toUpperCase() : event.key
-
-  // 当用户完成快捷键输入（释放最后一个键）时，保存设置
-  if (modifiers.length > 0 && key && !['Control', 'Alt', 'Shift', 'Meta'].includes(key)) {
-    const shortcut = [...modifiers, key].join('+')
-    saveShortcut(shortcut)
-  }
-}
-
-// 保存快捷键设置
-async function saveShortcut(shortcut: string): Promise<void> {
-  // 停止捕获模式
-  isCapturingShortcut.value = false
-  chatShortcut.value = shortcut
-
-  // 移除事件监听器
-  document.removeEventListener('keydown', handleKeyDown)
-  document.removeEventListener('keyup', handleKeyUp)
-
-  console.log('尝试注册快捷键:', shortcut)
-
-  const result = await window.api.assistant.registerChatShortcut(shortcut)
-  if (result) {
-    // 保存到配置
-    await configStore.updateConfig('chatShortcut', shortcut)
-    console.log('快捷键设置成功')
-  } else {
-    console.error('快捷键设置失败')
-  }
-}
-
-/** 同步语音管线状态：根据配置启动/停止麦克风采集和 WebSocket 连接 */
-async function syncVoiceState(): Promise<void> {
-  if (!config.value.autoChat) {
-    voicePipeline.disconnectAll()
-    voicePipeline.stopCapture()
-    return
-  }
-
-  if (!voicePipeline.isCapturing) {
-    try {
-      await voicePipeline.startCapture()
-    } catch {
-      console.error('[AssistantSpace] 启动麦克风采集失败')
-    }
-  }
-
-  voicePipeline.connectVoice()
-}
-
-watch(
-  () => config.value.quietMode,
-  () => {
-    if (config.value.quietMode) {
-      interactionSystem.stop()
-    } else {
-      interactionSystem.start()
-    }
-    syncVoiceState()
-  }
-)
-
-watch(
-  () => config.value.autoChat,
-  () => {
-    syncVoiceState()
-  }
-)
-
-// 监听渲染帧率变化，运行时实时调整 Live2D ticker
-watch(
-  () => config.value.renderFps,
-  (fps) => {
-    live2DManager.setFPS(fps)
-  }
-)
 </script>
-
 <style scoped>
-#background-container {
-  /* margin-top: 30px; */
-  /* background-color: #fff9f9; */
-  background-color: #ffeef0;
-  background-image: url('../assets/images/background_circle.png');
-}
-
-.divider {
-  width: 100%;
-  height: 1px;
-  background-color: #e0e0e0;
-  margin-top: 10px;
-  margin-bottom: 10px;
-}
-
-.setting-container {
-  width: 50vw;
-  height: 60vh;
-  overflow-y: auto;
-  scrollbar-width: none;
-  padding: 30px;
-}
-
-.setting-title {
-  display: flex;
-  font-size: 20px;
-  font-weight: bold;
-  margin-top: 20px;
-  margin-left: 5px;
-}
-
-.setting-item {
-  display: flex;
-  background-color: white;
-  border-radius: 15px;
-  padding: 20px;
-  flex-direction: column;
-  margin-bottom: 20px;
-  margin-top: 10px;
-}
-
-.setting-from {
-  height: 40px;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.setting-from .title {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  justify-content: space-between;
-}
-
-.setting-from .title .description {
-  font-size: 12px;
-  color: gray;
-}
-
-#live2d-container {
-  height: 100vh;
-  width: 100vw;
+.room {
   position: relative;
-  overflow: hidden;
-}
-
-#live2d-container.locked {
-  cursor: default;
-}
-
-#l2d-canvas {
   width: 100%;
   height: 100%;
-  display: block;
-  opacity: 0;
-  transition: opacity 1s ease-in-out;
+  overflow: hidden;
+  background: #f6d9c2;
 }
-
-#l2d-canvas.canvas-fade-in {
-  opacity: 1;
+.room :deep(#l2d-canvas),
+.room :deep(.stand-in) {
+  filter: drop-shadow(2px 5px 12px #72557726);
+  transition:
+    opacity 0.4s,
+    filter 0.5s;
 }
-
-.message-form {
-  position: absolute;
-  top: 50%;
-  z-index: 10;
+.dusk :deep(#l2d-canvas),
+.dusk :deep(.stand-in) {
+  filter: sepia(0.2) saturate(1.18) drop-shadow(2px 6px 12px #77224836);
 }
-
-#toolbar-right-top {
-  position: absolute;
-  top: 15%;
-  right: 7%;
-  width: 70px;
-  height: auto;
+.night :deep(#l2d-canvas),
+.night :deep(.stand-in) {
+  filter: brightness(0.89) saturate(0.9) drop-shadow(4px 2px 15px #ffe0c633);
 }
-
-#toolbar-right-bottom {
-  position: absolute;
-  bottom: 15%;
-  right: 7%;
-  width: 70px;
-  height: auto;
+.room > button,
+.tools button,
+.status button {
+  font: inherit;
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+  color: #393747;
 }
-
-#toolbar-left-top {
-  position: absolute;
-  top: 12%;
-  left: 7%;
+.room button:focus-visible {
+  outline: 3px solid #694fa4;
+  outline-offset: 4px;
 }
-
-.circle-button {
-  width: 70px;
-  height: 70px;
-  margin-bottom: 20px;
-  border-radius: 100%;
-  color: #fb7299;
-  background-color: white;
-  box-shadow: 2px 2px 10px #fb72995d;
-  font-size: 30px;
-  display: flex;
-  justify-content: center;
+.floating,
+.tag,
+.choices,
+.status {
+  background: #fff;
+  box-shadow:
+    0 5px 18px #472a5d24,
+    0 2px 5px #34163812;
+  border-radius: 40px;
+}
+.floating,
+.tag {
+  display: inline-flex;
   align-items: center;
-  transition: transform 0.2s ease-in-out;
+  transition: transform 0.18s;
 }
-
-.circle-button:hover {
+.floating:hover,
+.tag:hover {
   transform: translateY(-3px);
 }
-
-.diary-button.is-locked {
-  opacity: 0.65;
-  box-shadow: 1px 1px 8px #fb729940;
-}
-
-.diary-button.is-locked:hover {
-  transform: none;
-}
-
-.diamond-button {
-  position: relative;
-  width: 60px;
-  height: 60px;
-  margin-bottom: 20px;
-  border-radius: 10px;
-  border: 2px solid #ffc0d6;
-  color: #fb7299;
-  font-size: 30px;
-  box-shadow: 0px 0px 10px #fb72995d;
-  background-color: white;
+.room .profile {
   display: flex;
-  justify-content: center;
+  position: absolute;
+  left: 2.45%;
+  top: max(48px, 6.5%);
+  gap: 12px;
+  padding: 7px 18px 7px 8px;
+  border: 1px solid white;
+  background: #fffffff5;
+}
+.profile img {
+  height: 52px;
+  width: 52px;
+  object-fit: cover;
+  object-position: center;
+  border-radius: 50%;
+  background: #ffdfeb;
+}
+.profile > svg {
+  font-size: 12px;
+  color: #aaa9b4;
+}
+.identity {
+  display: grid;
+  text-align: left;
+  gap: 5px;
+  min-width: 95px;
+  font-size: 17px;
+}
+.identity strong {
+  max-width: 15vw;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.identity small {
+  font-size: 12px;
+  color: #747281;
+}
+.affinity {
+  display: flex;
   align-items: center;
-  transform: rotate(45deg);
-  transition: all 0.2s ease-in-out;
+  gap: 6px;
+  font-weight: 650;
+  font-size: 12px;
+  color: #d94871;
 }
-
-.diamond-button:hover {
-  transform: rotate(-45deg);
+.affinity svg {
+  color: var(--theme-color);
 }
-
-#chatBox {
-  bottom: 80px;
-  left: 50%;
-  position: absolute;
-  width: 60%;
-  height: 80px;
-  max-width: 600px;
-  max-height: 60px;
-  transform: translateY(100px) translateX(-50%);
-  opacity: 0;
-  transition: all 0.5s ease-out;
-  z-index: 1;
+.meter {
+  display: block;
+  width: 68px;
+  height: 6px;
+  background: #fde4ec;
+  border-radius: 6px;
+  overflow: hidden;
 }
-
-#chatBox.slide-up {
-  transform: translateY(0) translateX(-50%);
-  opacity: 1;
-}
-
-#role-image {
-  position: absolute;
-  height: 90px;
-  width: 90px;
-  top: -75px;
-  right: 30px;
-  background-image: url('../assets/images/elysia.png');
-  background-size: cover;
-  z-index: -1;
-}
-
-#chatBoxInput {
-  width: 100%;
+.meter span {
+  display: block;
   height: 100%;
-  background-color: rgba(255, 255, 255, 0.8);
-  border: 3px solid #ffc0d6;
-  border-radius: 100px;
-  font-size: larger;
-  padding: 25px;
-  padding-right: 90px;
-  box-shadow: 0 0 10px #ffc0d69c;
+  border-radius: 6px;
+  background: var(--theme-color);
 }
-
-#chatBoxInput:focus {
-  background-color: white;
-  outline: none;
-  box-shadow: 0 0 30px #ffc0d663;
-}
-
-#chatBoxInput:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-#message-icon,
-#voice-icon {
-  color: white;
-  background-color: #ffc0d6;
-  width: 50px;
-  height: 50px;
-  border-radius: 100%;
+.tools {
+  display: flex;
   position: absolute;
-  right: 7px;
-  top: 50%;
-  transform: translateY(-50%);
-  border: none;
-  cursor: pointer;
+  top: max(48px, 6.5%);
+  right: 2.45%;
+  gap: 10px;
+  z-index: 3;
+}
+.tools .time,
+.tools .preferences {
+  height: 46px;
+  gap: 9px;
+  padding: 0 17px;
+  font-size: 14px;
+}
+.time svg:first-child {
+  font-size: 18px;
+  color: #f4ab47;
+}
+.time svg:last-child {
+  font-size: 11px;
+  color: #85828c;
+}
+.time time {
+  font-size: 17px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.tools .preferences {
+  width: 46px;
+  justify-content: center;
+  padding: 0;
+  font-size: 18px;
+}
+.choices {
+  position: absolute;
+  top: 55px;
+  left: 0;
+  padding: 6px;
+  border-radius: 17px;
+  min-width: 165px;
+}
+.choices button {
   display: flex;
   align-items: center;
-  justify-content: center;
-  transition: all 0.3s ease;
+  gap: 8px;
+  background: none;
+  min-height: 36px;
+  border-radius: 11px;
+  width: 100%;
+  padding: 5px 10px;
+  font-size: 14px;
+}
+.choices button:hover,
+.choices button[aria-pressed='true'] {
+  background: #fff0f5;
+  color: #bd4066;
+}
+.choices button svg:last-child:not(:first-child) {
+  margin-left: auto;
+}
+.room .tag {
+  position: absolute;
+  padding: 6px 20px 6px 6px;
+  gap: 10px;
+  white-space: nowrap;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  border: 2px solid white;
+}
+.tag-icon {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--theme-color);
+  color: white;
   font-size: 16px;
 }
-
-#message-icon:hover:not(:disabled),
-#voice-icon:hover:not(:disabled) {
-  background-color: #ffb0c6;
-  transform: translateY(-50%) scale(1.05);
+.talk {
+  top: 42%;
+  left: 46%;
 }
-
-#message-icon:disabled,
-#voice-icon:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-/* 添加聊天历史弹窗样式和动画 */
-.modal-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background-color: rgba(0, 0, 0, 0.5);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  z-index: 1000;
-}
-
-.chat-history-modal {
-  background-color: white;
-  border-radius: 15px;
-  width: 90%;
-  max-width: 600px;
-  max-height: 80vh;
-  overflow: hidden;
-  box-shadow: 0 5px 20px rgba(0, 0, 0, 0.3);
-  display: flex;
-  flex-direction: column;
-}
-
-.modal-header {
-  position: relative;
-  padding: 10px;
-  height: 50px !important;
-  flex-shrink: 0;
-  background-color: #f982a6;
-  color: white;
-  display: flex;
-  align-items: center;
-  font-family: 'LoliFont';
-  overflow: hidden;
-}
-
-/* 左右两侧多排淡白色圆点装饰，铺满高度 */
-.modal-header::before,
-.modal-header::after {
+.tag:before {
   content: '';
   position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 100px;
+  background: white;
+  width: 15px;
+  height: 15px;
+  transform: rotate(45deg);
+  border-radius: 3px;
+}
+.talk:before {
+  left: -5px;
   pointer-events: none;
 }
-
-.modal-header::before {
-  left: 0;
-  background:
-    radial-gradient(circle at 5px 50%, rgba(255, 255, 255, 0.3) 4px, transparent 4px) 0 0 / 100px
-      8px repeat-y,
-    radial-gradient(circle at 13px 50%, rgba(255, 255, 255, 0.3) 3.6px, transparent 3.6px) 0 0 /
-      100px 8px repeat-y,
-    radial-gradient(circle at 21px 50%, rgba(255, 255, 255, 0.3) 3.2px, transparent 3.2px) 0 0 /
-      100px 8px repeat-y,
-    radial-gradient(circle at 29px 50%, rgba(255, 255, 255, 0.3) 2.9px, transparent 2.9px) 0 0 /
-      100px 8px repeat-y,
-    radial-gradient(circle at 37px 50%, rgba(255, 255, 255, 0.3) 2.6px, transparent 2.6px) 0 0 /
-      100px 8px repeat-y,
-    radial-gradient(circle at 45px 50%, rgba(255, 255, 255, 0.3) 2.3px, transparent 2.3px) 0 0 /
-      100px 8px repeat-y,
-    radial-gradient(circle at 53px 50%, rgba(255, 255, 255, 0.3) 2px, transparent 2px) 0 0 / 100px
-      8px repeat-y,
-    radial-gradient(circle at 61px 50%, rgba(255, 255, 255, 0.3) 1.8px, transparent 1.8px) 0 0 /
-      100px 8px repeat-y,
-    radial-gradient(circle at 69px 50%, rgba(255, 255, 255, 0.3) 1.6px, transparent 1.6px) 0 0 /
-      100px 8px repeat-y,
-    radial-gradient(circle at 77px 50%, rgba(255, 255, 255, 0.3) 1.4px, transparent 1.4px) 0 0 /
-      100px 8px repeat-y,
-    radial-gradient(circle at 85px 50%, rgba(255, 255, 255, 0.3) 1.2px, transparent 1.2px) 0 0 /
-      100px 8px repeat-y,
-    radial-gradient(circle at 93px 50%, rgba(255, 255, 255, 0.3) 1px, transparent 1px) 0 0 / 100px
-      8px repeat-y;
-}
-
-.modal-header::after {
-  right: 0;
-  background:
-    radial-gradient(circle at calc(100% - 5px) 50%, rgba(255, 255, 255, 0.3) 4px, transparent 4px) 0
-      0 / 100px 8px repeat-y,
-    radial-gradient(
-        circle at calc(100% - 13px) 50%,
-        rgba(255, 255, 255, 0.3) 3.6px,
-        transparent 3.6px
-      )
-      0 0 / 100px 8px repeat-y,
-    radial-gradient(
-        circle at calc(100% - 21px) 50%,
-        rgba(255, 255, 255, 0.3) 3.2px,
-        transparent 3.2px
-      )
-      0 0 / 100px 8px repeat-y,
-    radial-gradient(
-        circle at calc(100% - 29px) 50%,
-        rgba(255, 255, 255, 0.3) 2.9px,
-        transparent 2.9px
-      )
-      0 0 / 100px 8px repeat-y,
-    radial-gradient(
-        circle at calc(100% - 37px) 50%,
-        rgba(255, 255, 255, 0.3) 2.6px,
-        transparent 2.6px
-      )
-      0 0 / 100px 8px repeat-y,
-    radial-gradient(
-        circle at calc(100% - 45px) 50%,
-        rgba(255, 255, 255, 0.3) 2.3px,
-        transparent 2.3px
-      )
-      0 0 / 100px 8px repeat-y,
-    radial-gradient(circle at calc(100% - 53px) 50%, rgba(255, 255, 255, 0.3) 2px, transparent 2px)
-      0 0 / 100px 8px repeat-y,
-    radial-gradient(
-        circle at calc(100% - 61px) 50%,
-        rgba(255, 255, 255, 0.3) 1.8px,
-        transparent 1.8px
-      )
-      0 0 / 100px 8px repeat-y,
-    radial-gradient(
-        circle at calc(100% - 69px) 50%,
-        rgba(255, 255, 255, 0.3) 1.6px,
-        transparent 1.6px
-      )
-      0 0 / 100px 8px repeat-y,
-    radial-gradient(
-        circle at calc(100% - 77px) 50%,
-        rgba(255, 255, 255, 0.3) 1.4px,
-        transparent 1.4px
-      )
-      0 0 / 100px 8px repeat-y,
-    radial-gradient(
-        circle at calc(100% - 85px) 50%,
-        rgba(255, 255, 255, 0.3) 1.2px,
-        transparent 1.2px
-      )
-      0 0 / 100px 8px repeat-y,
-    radial-gradient(circle at calc(100% - 93px) 50%, rgba(255, 255, 255, 0.3) 1px, transparent 1px)
-      0 0 / 100px 8px repeat-y;
-}
-
-.modal-header-left,
-.modal-header-right {
-  width: 50px;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  position: relative;
+.talk .tag-icon {
   z-index: 1;
 }
-
-.modal-header h2 {
-  flex: 1;
-  text-align: center;
-  margin: 0;
-  font-size: 1.5rem;
-  position: relative;
-  z-index: 1;
+.diary {
+  position: absolute;
+  width: 18%;
+  height: 16.5%;
+  bottom: 11.7%;
+  left: 64.4%;
+  background: none;
 }
-
-.modal-header-btn {
-  width: 30px;
-  height: 30px;
-  border: none;
-  background: transparent;
-  color: rgba(255, 255, 255, 0.8);
-  border-radius: 8px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 17px;
-  transition: all 0.2s ease;
-  position: relative;
-  z-index: 1;
-}
-
-.modal-header-btn:hover {
-  background: rgba(255, 255, 255, 0.2);
-  color: white;
-}
-
-.modal-body {
-  padding: 20px;
-  overflow-y: auto;
-  flex-grow: 1;
-}
-
-.no-history {
-  text-align: center;
-  color: #999;
-  font-style: italic;
-  padding: 40px 0;
-}
-
-.history-list {
-  display: flex;
-  flex-direction: column;
-  gap: 15px;
-}
-
-/* 消息渲染由 ChatTurnItem 回合容器接管 */
-
-/* 淡入淡出动画 */
-.modal-fade-enter-active {
-  transition: opacity 0.3s ease;
-}
-
-.modal-fade-leave-active {
-  transition: opacity 0.3s ease;
-}
-
-.modal-fade-enter-from,
-.modal-fade-leave-to {
-  opacity: 0;
-}
-
-/* 弹窗缩放动画（可选，增强效果） */
-.modal-fade-enter-from .chat-history-modal {
-  transform: scale(0.9);
-  transition: transform 0.3s ease;
-}
-
-.modal-fade-enter-to .chat-history-modal {
-  transform: scale(1);
-}
-
-.modal-fade-leave-from .chat-history-modal {
-  transform: scale(1);
-}
-
-.modal-fade-leave-to .chat-history-modal {
-  transform: scale(0.9);
-  transition: transform 0.3s ease;
-}
-
-#assistant-love {
-  width: 120px;
-  height: 120px;
-  position: relative;
-  background-color: white;
-  /* background: linear-gradient(to top left, #fbd786, #fb7299); */
-  border: 1px solid #ffc0d6;
-  box-shadow: 2px 2px 10px #fb72995d;
-  border-radius: 20px;
-  display: flex;
-  justify-content: center;
-  flex-direction: column;
-  margin-bottom: 20px;
-  align-items: start;
-  padding: 10px;
-}
-
-#assistant-love .head-img {
+.diary > svg {
   width: 100%;
-  height: 50px;
-  border-radius: 10px;
-  background-color: #ffcddec9;
-  margin-bottom: 3px;
-  background-size: 70px;
-  background-position: center;
-}
-
-#assistant-love .name {
-  height: 13px;
-  color: #fb7299;
-  font-weight: bold;
-  font-family: 'LoliFont';
-  font-size: 13px;
-}
-
-#assistant-love .love-level {
-  color: gray;
-  font-size: 10px;
-}
-
-/* 进度条容器 */
-.progress-container {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-}
-
-/* 进度条背景 */
-.progress-bar-background {
-  width: 100%;
-  height: 6px;
-  background-color: #ffe6f0; /* 淡粉色背景 */
-  border-radius: 3px;
-  overflow: hidden;
-}
-
-/* 进度条填充 */
-.progress-bar-fill {
   height: 100%;
-  background-color: #fb7299; /* 粉色进度条 */
-  border-radius: 3px;
-  transition: width 0.3s ease;
+  transition: transform 0.28s;
 }
-
-/* 进度文本样式 */
-#love-icon {
-  color: #fb7299;
-  font-size: 12px;
-  font-weight: bold;
+.diary .tag {
+  bottom: calc(100% + 8px);
+  left: 48%;
+  translate: -50%;
 }
-
-.setting-input {
-  width: auto;
-  max-width: 200px;
-  padding: 10px 12px;
-  border: 2px solid #e0e0e0;
-  border-radius: 8px;
-  font-size: 14px;
-  transition: border-color 0.2s;
+.diary .tag:before {
+  bottom: -7px;
+  left: 44%;
 }
-
-.setting-input:focus {
-  outline: none;
-  border-color: var(--theme-color-light);
+.diary:hover > svg {
+  transform: translateY(-5px) rotate(-2deg);
 }
-
-/* 主动等级滑块容器 */
-.initiative-slider-wrapper {
+.diary:hover .tag {
+  transform: translateY(-4px);
+}
+.room .note {
+  position: absolute;
+  width: 8.2%;
+  height: 11.8%;
+  top: 41.8%;
+  left: 69.5%;
+  background: none;
+  transform: rotate(-8deg);
+  transition: transform 0.3s;
+}
+.room .note:hover {
+  transform: rotate(2deg) scale(1.08);
+}
+.paper {
+  position: absolute;
+  inset: 0;
   display: flex;
   align-items: center;
-  width: 200px;
-  gap: 8px;
+  justify-content: center;
+  gap: 7px;
+  background: linear-gradient(135deg, #fffbd1 87%, #f1c376 87%);
+  box-shadow:
+    1px 9px 17px #56334c4f,
+    0 0 28px #fff3968c;
+  color: #935823;
+  font: clamp(22px, 2vw, 35px) ZhiMangXingFont;
 }
-
-/* 主动等级滑块 */
-.initiative-slider {
-  flex: 1;
-  height: 6px;
-  -webkit-appearance: none;
-  appearance: none;
-  background: #ffe6f0;
-  border-radius: 3px;
-  outline: none;
+.paper svg {
+  font-size: 17px;
+  color: #e9a336;
 }
-
-.initiative-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  appearance: none;
-  width: 20px;
-  height: 20px;
+.pin {
+  position: absolute;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  background: #fb7299;
-  cursor: pointer;
-  box-shadow: 0 0 5px rgba(251, 114, 153, 0.5);
-  border: 2px solid white;
-  transition: all 0.2s ease;
+  top: -3px;
+  left: 44%;
+  background: #ff778f;
+  border: 2px solid #ffaaa6;
+  box-shadow: 1px 3px 4px #98554361;
 }
-
-.initiative-slider::-moz-range-thumb {
-  width: 20px;
-  height: 20px;
-  border-radius: 50%;
-  background: #fb7299;
-  cursor: pointer;
-  box-shadow: 0 0 5px rgba(251, 114, 153, 0.5);
-  border: 2px solid white;
-  transition: all 0.2s ease;
+.spark {
+  position: absolute;
+  top: -34%;
+  right: -12%;
+  color: #fff5a8;
+  text-shadow: 0 0 16px #ffca6b;
+  font-size: 34px;
+  animation: pulse 2s alternate infinite;
 }
-
-.initiative-slider::-webkit-slider-thumb:hover {
-  transform: scale(1.1);
-  background: #f982a6;
+@keyframes pulse {
+  to {
+    transform: scale(0.65);
+    opacity: 0.7;
+  }
 }
-
-.initiative-slider::-moz-range-thumb:hover {
-  transform: scale(1.1);
-  background: #f982a6;
-}
-
-/* 主动等级数值 */
-.initiative-value {
-  min-width: 24px;
-  text-align: center;
+.status {
+  position: absolute;
+  left: 50%;
+  top: 10%;
+  translate: -50%;
+  max-width: 50%;
+  padding: 12px 22px;
   font-size: 14px;
-  color: #fb7299;
-  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+.status button {
+  background: none;
+  margin-left: 12px;
+  color: #b3385f;
+}
+.room :deep(#tips-container) {
+  position: absolute;
+  top: auto;
+  bottom: 105px;
+  left: 30%;
+  transform: translateX(-50%);
+  width: min(48%, 570px);
+  pointer-events: none;
+}
+.room :deep(#assistant-tips) {
+  animation: none;
+  border-color: white;
+  background: white;
+  box-shadow: 0 6px 20px #553e6724;
+  border-radius: 18px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .spark {
+    animation: none;
+  }
 }
 </style>

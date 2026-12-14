@@ -4,7 +4,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onBeforeUnmount } from 'vue'
+import { ref, onMounted, onBeforeUnmount, watch } from 'vue'
 import { BackgroundScene } from '../services/background/BackgroundScene'
 import { registerBackgroundScene } from '../services/background/backgroundController'
 import type { BackgroundLayerConfig } from '../services/background/BackgroundScene'
@@ -20,6 +20,13 @@ import bgHand from '../assets/images/background/app_background_手.png'
 import bgBangs from '../assets/images/background/app_background_前发刘海.png'
 import bgRibbon from '../assets/images/background/app_background_头发飘带.png'
 
+const props = defineProps<{ petals?: boolean }>()
+const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
+function updateMotion(): void {
+  scene?.setSakuraVisible(!!props.petals && !motion.matches)
+  scene?.setPaused(motion.matches)
+}
+watch(() => props.petals, updateMotion)
 const canvasRef = ref<HTMLCanvasElement>()
 let scene: BackgroundScene | null = null
 
@@ -231,15 +238,26 @@ const layerConfigs: BackgroundLayerConfig[] = [
 
 onMounted(async () => {
   if (!canvasRef.value) return
-  scene = new BackgroundScene()
-  await scene.init(canvasRef.value, layerConfigs)
-  // 注册到全局控制器门面，供外部（各页面）直接调用控制方法；
-  // 注册时会自动应用此前缓存的控制请求，避免"先调用后初始化"导致请求丢失
-  registerBackgroundScene(scene)
+  const next = new BackgroundScene()
+  try {
+    await next.init(canvasRef.value, layerConfigs)
+    if (!canvasRef.value) {
+      next.destroy()
+      return
+    }
+    scene = next
+    registerBackgroundScene(next)
+    motion.addEventListener('change', updateMotion)
+    updateMotion()
+  } catch (error) {
+    next.destroy()
+    console.warn('动态背景加载失败，保留原版静态图', error)
+  }
 })
 
 onBeforeUnmount(() => {
-  registerBackgroundScene(null)
+  motion.removeEventListener('change', updateMotion)
+  if (scene) registerBackgroundScene(null)
   scene?.destroy()
   scene = null
 })

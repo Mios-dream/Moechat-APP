@@ -7,6 +7,7 @@ import { setModelParameterValue } from '../tools/parameterAccess'
 export class Live2DSpeechController {
   private volume = 1.0
   private activeGainNode: GainNode | null = null
+  private stopPlayback?: () => void
   private speaking = false
   private mouthOpenY = 0
 
@@ -56,8 +57,7 @@ export class Live2DSpeechController {
    * @param model 当前 Live2D 模型；存在时会调用模型自身的 stopSpeaking。
    */
   stopSpeaking(model: Live2DModel | null): void {
-    this.speaking = false
-    this.mouthOpenY = 0
+    this.reset()
     model?.stopSpeaking()
   }
 
@@ -65,6 +65,8 @@ export class Live2DSpeechController {
    * 重置语音状态，通常在模型销毁或切换时调用。
    */
   reset(): void {
+    this.stopPlayback?.()
+    this.stopPlayback = undefined
     this.speaking = false
     this.mouthOpenY = 0
     this.activeGainNode = null
@@ -89,6 +91,7 @@ export class Live2DSpeechController {
     volume: number = this.volume
   ): Promise<void> {
     if (disabled) return
+    this.reset()
 
     return new Promise((resolve, reject) => {
       try {
@@ -99,11 +102,21 @@ export class Live2DSpeechController {
 
         this.speaking = true
         this.mouthOpenY = 0
-        model.motion('Speak', 0, MotionPriority.NORMAL)
+        if (model.internalModel.motionManager.definitions.Speak?.[0]) {
+          void model.motion('Speak', 0, MotionPriority.NORMAL)
+        }
+
+        // 解码完成前也可能收到停止指令。旧音频不能接管下一次对话的嘴型。
+        let cancelled = false
+        this.stopPlayback = () => {
+          cancelled = true
+          resolve()
+        }
 
         audioContext
           .decodeAudioData(audioData)
           .then((audioBuffer) => {
+            if (cancelled) return
             const source = audioContext.createBufferSource()
             const analyser = audioContext.createAnalyser()
             const gainNode = audioContext.createGain()
@@ -118,7 +131,18 @@ export class Live2DSpeechController {
 
             let requestId: number | null = null
 
+            source.start(0)
+            this.stopPlayback = () => {
+              cancelled = true
+              source.onended = null
+              if (requestId !== null) cancelAnimationFrame(requestId)
+              source.stop()
+              source.disconnect()
+              resolve()
+            }
+
             source.onended = () => {
+              this.stopPlayback = undefined
               if (requestId !== null) {
                 cancelAnimationFrame(requestId)
               }
@@ -129,8 +153,6 @@ export class Live2DSpeechController {
               this.activeGainNode = null
               resolve()
             }
-
-            source.start(0)
 
             const updateMouth = (): void => {
               const dataArray = new Uint8Array(analyser.frequencyBinCount)
@@ -145,12 +167,13 @@ export class Live2DSpeechController {
             requestId = requestAnimationFrame(updateMouth)
           })
           .catch((error) => {
-            this.reset()
+            if (cancelled) return
             reject(error)
+            this.reset()
           })
       } catch (error) {
-        this.reset()
         reject(error)
+        this.reset()
       }
     })
   }

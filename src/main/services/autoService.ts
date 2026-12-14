@@ -1,11 +1,10 @@
 import { getConfig } from '../config/configManager'
-import { createWindow, assistantWindowConfig, chatBoxWindowConfig } from '../windows'
+import { restoreDesktopPet } from './roomPresence'
 import { widgetWindowService } from './widgetWindowService'
 import log from '../utils/logger'
 import { AssistantService } from '@/services/assistant/assistantService'
 import { OnboardingStoreService } from '../services/onboardingStore'
 import { WidgetService } from '../services/widgetService'
-import { globalShortcut } from 'electron'
 
 const assistantService = AssistantService.getInstance()
 const onboardingStore = OnboardingStoreService.getInstance()
@@ -20,21 +19,15 @@ async function startAutoService(): Promise<void> {
   const assistants = await assistantService.loadAssistants()
   if (!assistants.success) log.error('预加载助手数据失败:', assistants.error)
   // 检查是否启用桌宠
-  if (getConfig('assistantEnabled')) {
-    createWindow(assistantWindowConfig, { showImmediately: true })
+  restoreDesktopPet()
+
+  try {
+    if (!assistantService.registerChatShortcut(getConfig('chatShortcut')))
+      log.warn('聊天快捷键已被占用')
+  } catch (error) {
+    log.warn('注册聊天快捷键失败', error)
   }
-
-  autoRegisterChatShortcut()
-
   await autoCreateWidget()
-}
-
-function autoRegisterChatShortcut(): void {
-  // 注册快捷回复的快捷键
-  const chatShortcut = getConfig('chatShortcut')
-  globalShortcut.register(chatShortcut, () => {
-    createWindow(chatBoxWindowConfig)
-  })
 }
 
 async function autoCreateWidget(): Promise<void> {

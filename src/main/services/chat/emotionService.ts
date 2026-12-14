@@ -90,7 +90,7 @@ export class EmotionService {
     assistant: AssistantInfo,
     config: LlmConfig,
     recent: readonly ChatMessage[]
-  ): Promise<void> {
+  ): Promise<number | undefined> {
     if (!assistant.settings.enableEmotionSystem) return
     const state = await this.read(assistant)
     const reply = await completeText(
@@ -146,13 +146,14 @@ export class EmotionService {
     }
     if (!assistant.settings.enableEmotionPersist) {
       this.sessions.set(assistant.name, next)
-      return
+      return next.love
     }
     const file = this.filename(assistant.name)
     const temporary = file + '.' + randomUUID() + '.tmp'
     try {
       await writeFile(temporary, stringify(next))
       await rename(temporary, file)
+      return next.love
     } finally {
       await rm(temporary, { force: true })
     }

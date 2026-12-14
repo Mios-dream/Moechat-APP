@@ -104,22 +104,19 @@ class AssistantService {
    * @returns 注册是否成功。失败通常是因为快捷键已被其他应用占用
    */
   public registerChatShortcut(shortcut: string): boolean {
-    // 注销原有快捷键
     const currentShortcut = getConfig('chatShortcut')
-    if (currentShortcut) {
-      globalShortcut.unregister(currentShortcut)
-    }
-    // 注册聊天框快捷键
+    if (currentShortcut === shortcut && globalShortcut.isRegistered(shortcut)) return true
+    // 新快捷键注册成功后才注销原快捷键。
     const success = globalShortcut.register(shortcut, () => {
       const primaryDisplay = screen.getPrimaryDisplay()
       const { width: screenWidth, height: screenHeight } = primaryDisplay.workAreaSize
 
       // 计算窗口尺寸和位置
-      const windowWidth = Math.floor(screenWidth / 2)
-      const windowHeight = 200
+      const windowWidth = Math.min(560, Math.floor(screenWidth / 2))
+      const windowHeight = Math.min(420, Math.floor(screenHeight * 0.56))
       const x = Math.floor((screenWidth - windowWidth) / 2)
       // 距离底部抬升
-      const targetY = screenHeight - 200 // 目标位置
+      const targetY = screenHeight - windowHeight - 16
 
       createWindow(chatBoxWindowConfig, {
         overrides: {
@@ -131,7 +128,8 @@ class AssistantService {
         showImmediately: true
       })
     })
-    if (success) {
+    if (success && currentShortcut !== shortcut) {
+      if (currentShortcut) globalShortcut.unregister(currentShortcut)
       setConfig('chatShortcut', shortcut)
     }
     return success
@@ -167,7 +165,9 @@ class AssistantService {
     }
   }
 
-  public refreshAssistants(onProgress?: (assistantName: string, progress: number) => void) {
+  public refreshAssistants(
+    onProgress?: (assistantName: string, progress: number) => void
+  ): Promise<{ success: boolean; error?: string }> {
     return this.loadAssistants(onProgress)
   }
 
@@ -193,6 +193,15 @@ class AssistantService {
    */
   public getCurrentAssistant(): AssistantInfo | null {
     return this.currentAssistant
+  }
+
+  /** 在后台情感分析结束后同步日记权限，不用等下次重新读取配置。 */
+  public updateLove(assistant: AssistantInfo, love: number): void {
+    if (this.getAssistantInfo(assistant.name) !== assistant || assistant.userState.love === love) {
+      return
+    }
+    assistant.userState.love = love
+    this.broadcastDataUpdated()
   }
 
   /**
@@ -237,14 +246,14 @@ class AssistantService {
   public async updateAssistant(
     assistant: AssistantInfo,
     assetsChanged = true,
-    onProgress?: (progress: number) => void,
-    _assetTypes?: string[]
+    onProgress?: (progress: number) => void
   ): Promise<{ success: boolean; error?: string }> {
     try {
       const directory = this.resolveAssistantDir(assistant.name, false)
       const existing = readAssistantProfile(directory, assistant.name)
       if (!existing) return { success: false, error: '助手不存在' }
-      const { userState: _userState, ...profile } = assistant
+      const profile: Partial<AssistantInfo> = { ...assistant }
+      delete profile.userState
       const target = path.join(directory, 'info.yaml')
       const temporary = target + '.tmp'
       try {
@@ -268,14 +277,14 @@ class AssistantService {
 
   public async addAssistant(
     assistant: AssistantInfo,
-    onProgress?: (progress: number) => void,
-    _assetTypes?: string[]
+    onProgress?: (progress: number) => void
   ): Promise<{ success: boolean; error?: string }> {
     try {
       const directory = this.resolveAssistantDir(assistant.name)
       const target = path.join(directory, 'info.yaml')
       if (fs.existsSync(target)) return { success: false, error: '助手已存在' }
-      const { userState: _userState, ...profile } = assistant
+      const profile: Partial<AssistantInfo> = { ...assistant }
+      delete profile.userState
       fs.writeFileSync(target, stringify(profile), { flag: 'wx' })
       this.assistants.push(readAssistantProfile(directory, assistant.name)!)
       if (!this.currentAssistant) await this.setCurrentAssistant(assistant.name)

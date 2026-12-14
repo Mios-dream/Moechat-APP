@@ -1,5 +1,5 @@
-import { Live2DModel, config } from 'untitled-pixi-live2d-engine'
-import { Application } from 'pixi.js'
+import { Live2DModel, Live2DPlugin, config } from 'untitled-pixi-live2d-engine'
+import { Application, extensions } from 'pixi.js'
 import {
   getModelParameterValue,
   hasModelParameter,
@@ -19,6 +19,8 @@ interface ExpressionParameter {
   Blend: string
 }
 
+extensions.add(Live2DPlugin)
+
 // 设置模型配置
 config.motionFadingDuration = 500
 config.idleMotionFadingDuration = 500
@@ -28,6 +30,8 @@ export class Live2DManager {
   // 单例模式
   private static instance: Live2DManager
   // 是否禁用模型,用于错误状态，静止交互
+  private generation = 0
+  private room = false
   public disabled = false
   // 是否进入睡眠模式，睡眠模式下模型会进入类似睡梦中的状态，眼睛微闭，动作缓慢，并且注视会变为参数微调而不是直接对焦鼠标位置
   public get sleepModel(): boolean {
@@ -113,7 +117,7 @@ export class Live2DManager {
    * @param modelPath 模型路径
    * @returns Promise<Live2DModel> 模型对象
    */
-  public async init(canvasId: string, modelPath: string): Promise<void> {
+  public async init(canvasId: string, modelPath: string, room = false): Promise<void> {
     if (!canvasId || !modelPath) {
       console.warn('Live2D初始化参数为空')
       return
@@ -121,8 +125,11 @@ export class Live2DManager {
     // 获取画布元素
     this.canvasElement = document.getElementById(canvasId) as HTMLCanvasElement
     // 创建渲染器
-    this.app = new Application()
-    await this.app.init({
+    const generation = ++this.generation
+    this.room = room
+    this.disabled = false
+    const app = new Application()
+    await app.init({
       preference: 'webgl',
       canvas: this.canvasElement,
       backgroundAlpha: 0,
@@ -140,12 +147,22 @@ export class Live2DManager {
     })
 
     // 加载模型
-    this.model = await Live2DModel.from(modelPath, {
+    if (generation !== this.generation) {
+      app.destroy({ removeView: false })
+      return
+    }
+    this.app = app
+    const model = await Live2DModel.from(modelPath, {
       autoFocus: false,
       autoHitTest: true,
       autoUpdate: true
     })
 
+    if (generation !== this.generation) {
+      model.destroy()
+      return
+    }
+    this.model = model
     this.setFPS(this.fps)
 
     this.installMotionManagerHook()
@@ -171,22 +188,30 @@ export class Live2DManager {
    * rAF 的调度，但显式降低 maxFPS 能更直接地释放 WebGL 资源。
    */
   private setupVisibilityFpsThrottle(): void {
-    document.addEventListener('visibilitychange', () => {
-      if (!this.app) return
-      if (document.hidden) {
-        // 窗口隐藏时降帧到 5fps，大幅减少 GPU 渲染压力
-        this.app.ticker.maxFPS = 5
-      } else {
-        // 恢复至配置帧率
-        this.app.ticker.maxFPS = this.fps
-      }
-    })
+    document.addEventListener('visibilitychange', this.onVisibilityChange)
+  }
+
+  private readonly onVisibilityChange = (): void => {
+    if (!this.app) return
+    if (document.hidden) {
+      // 窗口隐藏时降帧到 5fps，大幅减少 GPU 渲染压力
+      this.app.ticker.maxFPS = 5
+    } else {
+      // 恢复至配置帧率
+      this.app.ticker.maxFPS = this.fps
+    }
   }
 
   /**
    * 销毁方法
    */
   public destroy(): void {
+    this.generation++
+    this.partHandler = null
+    this.isFocusEnabled = false
+    document.removeEventListener('visibilitychange', this.onVisibilityChange)
+    void this.audioContext?.close()
+    this.audioContext = null
     // 清理 initListeners 注册的 DOM 事件监听器
     if (this.listenerAbortController) {
       this.listenerAbortController.abort()
@@ -215,7 +240,7 @@ export class Live2DManager {
       // 注意：不得传入 true（等价于 releaseGlobalResources），否则 Pixi 会清空
       // 全局共享的 Batch 池，破坏同时存在的其他 Pixi 应用（如全局背景 BackgroundScene）
       // 的渲染，触发 "Cannot read properties of null (reading 'ids')"。
-      this.app.destroy({ removeView: true })
+      this.app.destroy({ removeView: false })
       this.app = null
       this.canvasElement = null
     }
@@ -325,6 +350,16 @@ export class Live2DManager {
    */
   public resetModelTransform(): void {
     this.transformController.resetModelTransform(this.model, this.app)
+    if (this.room && this.model && this.app) {
+      const { width, height } = this.app.screen
+      const bounds = this.model.getLocalBounds()
+      // 以头顶为锚点，房间中展示上半身，给书桌和面板留出右侧空间。
+      this.setModelScale(Math.min((height * 1.82) / bounds.height, (width * 0.76) / bounds.width))
+      this.setModelPosition(
+        width * 0.275,
+        height * 0.055 + (bounds.height * this.getModelScale()) / 2
+      )
+    }
     // 同步指针控制器的缩放平滑目标到当前实际缩放。
     // 窗口 resize 后 currentScale 已按新尺寸重新适配，若不同步，
     // 下一次拖拽触发缩放平滑时会把模型拉回旧（默认）尺寸而超出窗口视口。
@@ -390,6 +425,17 @@ export class Live2DManager {
     return this.transformController.getLocked()
   }
 
+  /** 空闲时短暂望向窗外。用户长按、模型替换或离开房间时立即让出控制。 */
+  public glanceAtWindow(): () => void {
+    const model = this.model
+    if (!this.room || !model || this.isFocusEnabled || this.sleepModel) return () => {}
+    const focus = model.internalModel.focusController
+    focus.focus(0.68, 0.22, false)
+    return () => {
+      if (model === this.model && !this.isFocusEnabled) focus.focus(0, 0, false)
+    }
+  }
+
   /**
    * 获取当前是否启用了注视状态。
    */
@@ -416,6 +462,7 @@ export class Live2DManager {
    * @param duration 过渡持续时间（毫秒）
    */
   public smoothDisableFocus(duration: number = 1000): void {
+    const model = this.model
     if (this.isFocusEnabled && this.model) {
       this.isFocusEnabled = false
 
@@ -432,6 +479,7 @@ export class Live2DManager {
 
       // 创建动画循环
       const animate = (currentTime: number): void => {
+        if (!model || this.model !== model || this.isFocusEnabled) return
         // 计算经过的时间
         const elapsed = currentTime - startTime
         const progress = Math.min(elapsed / duration, 1)
@@ -444,7 +492,7 @@ export class Live2DManager {
         const currentY = startY + (endY - startY) * easeProgress
 
         // 更新模型焦点
-        this.model!.internalModel.focusController.focus(currentX, currentY, false)
+        model.internalModel.focusController.focus(currentX, currentY, false)
 
         // 如果动画未完成，继续下一帧
         if (progress < 1) {

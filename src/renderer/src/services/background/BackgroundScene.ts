@@ -193,6 +193,7 @@ export class BackgroundScene {
   /** 窗口 resize 监听回调（用于重算封面适配），需在销毁时移除 */
   private readonly handleResize = (): void => {
     this.applyCoverFit()
+    if (this.app && !this.app.ticker.started) this.app.render()
   }
 
   /** 鼠标移动监听回调，记录归一化坐标 */
@@ -236,11 +237,11 @@ export class BackgroundScene {
     // 组装场景容器与各图层
     this.scene = new Container()
     app.stage.addChild(this.scene)
-    this.buildLayers(layers)
+    await this.buildLayers(layers)
 
     // 记录时间基准并挂载事件监听
     this.startTime = performance.now()
-    window.addEventListener('resize', this.handleResize)
+    app.renderer.on('resize', this.handleResize)
     window.addEventListener('mousemove', this.handleMouseMove)
     document.addEventListener('visibilitychange', this.handleVisibilityChange)
 
@@ -257,8 +258,9 @@ export class BackgroundScene {
    */
   public setSakuraVisible(visible: boolean): void {
     if (!this.app) return
+    if (!visible && !this.sakuraLayer) return
     if (!this.sakuraLayer) {
-      this.sakuraLayer = new SakuraLayer(this.app.renderer.width, this.app.renderer.height)
+      this.sakuraLayer = new SakuraLayer(this.app.screen.width, this.app.screen.height)
       this.app.stage.addChild(this.sakuraLayer.view)
       this.sakuraLayer.setVisible(visible)
     } else {
@@ -275,6 +277,7 @@ export class BackgroundScene {
     if (!this.app) return
     if (paused) {
       this.app.ticker.stop()
+      this.app.render()
     } else {
       this.app.ticker.start()
     }
@@ -362,7 +365,7 @@ export class BackgroundScene {
    */
   private applyCoverFit(): void {
     if (!this.scene || !this.app) return
-    const renderer = this.app.renderer
+    const renderer = this.app.screen
     const scale = Math.max(renderer.width / this.designWidth, renderer.height / this.designHeight)
     this.scene.scale.set(scale, scale)
     this.scene.position.set(
@@ -507,7 +510,7 @@ export class BackgroundScene {
    * 销毁场景：释放 WebGL 资源、移除监听并停止动画循环。
    */
   public destroy(): void {
-    window.removeEventListener('resize', this.handleResize)
+    this.app?.renderer.off('resize', this.handleResize)
     window.removeEventListener('mousemove', this.handleMouseMove)
     document.removeEventListener('visibilitychange', this.handleVisibilityChange)
     this.layerInstances = []
@@ -519,7 +522,7 @@ export class BackgroundScene {
       // 触发 "Cannot read properties of null (reading 'ids')"。
       // 纹理同样不显式销毁：素材纹理来自全局 Assets 缓存，随本 WebGL context
       // 销毁后 GPU 资源自动释放；若销毁 JS 纹理对象会导致重进时 Assets 命中已销毁纹理。
-      this.app.destroy({ removeView: true }, { children: true })
+      this.app.destroy({ removeView: false }, { children: true })
       this.app = null
     }
   }

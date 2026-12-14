@@ -10,6 +10,9 @@ import type {
 } from '@shared/types/assistantTypes'
 
 export interface AssistantApi {
+  openModelSettings: () => void
+  onModelSettings: (callback: () => void) => () => void
+  setRoomActive: (active: boolean) => void
   getAssistantStatus: () => Promise<boolean>
   loadAssistantData: () => Promise<{ success: boolean; error?: string }>
   refreshAssistantData: () => Promise<{ success: boolean; error?: string }>

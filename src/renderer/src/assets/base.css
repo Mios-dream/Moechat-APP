@@ -18,6 +18,8 @@ body {
   user-select: none;
   scrollbar-width: thin;
   scrollbar-color: #ffc0d6 transparent;
+  /* font-family: 'SanJiFangYuanFont'; */
+  font-family: 'LoliFont';
 }
 
 .page-title {

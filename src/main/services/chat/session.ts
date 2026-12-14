@@ -192,8 +192,13 @@ class ChatSession {
                     date
                   )
                 )
-              if (enableEmotionSystem)
-                jobs.push(emotion.update(assistant, cfg.LLM as LlmConfig, snapshot))
+              if (enableEmotionSystem) {
+                jobs.push(
+                  emotion.update(assistant, cfg.LLM as LlmConfig, snapshot).then((love) => {
+                    if (love !== undefined) assistants.updateLove(assistant, love)
+                  })
+                )
+              }
               for (const result of await Promise.allSettled(jobs)) {
                 if (result.status === 'rejected') log.warn('[Chat] 归档失败', result.reason)
               }
@@ -229,6 +234,10 @@ class ChatSession {
             if (audio.status === 'rejected') log.warn('[Chat] 语音合成失败', audio.reason.message)
             if (motion.status === 'rejected') log.warn('[Chat] 动作生成失败', motion.reason.message)
             return {
+              voiceError:
+                audio.status === 'rejected'
+                  ? String(audio.reason?.message ?? audio.reason)
+                  : undefined,
               audio: audio.status === 'fulfilled' ? audio.value : undefined,
               motion: motion.status === 'fulfilled' ? (motion.value ?? undefined) : undefined
             }

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * 助手 API 构建函数
  *
  * 构建符合 AssistantApi 类型定义的 IPC 调用封装，
@@ -13,6 +13,9 @@ import type { AssistantInfo } from '@shared/types/assistantTypes'
 
 /** 构建统一的助手 API 对象 */
 export const assistantApi: AssistantApi = {
+  openModelSettings: () => ipcRenderer.send(CHANNELS.ASSISTANT_OPEN_MODEL_SETTINGS),
+  onModelSettings: (callback) => ipc.on(CHANNELS.ASSISTANT_MODEL_SETTINGS_EVENT, callback),
+  setRoomActive: (active) => ipcRenderer.send(CHANNELS.ASSISTANT_ROOM, active),
   getAssistantStatus: () => ipcRenderer.invoke(CHANNELS.ASSISTANT_GET_STATUS),
   openAssistant: () => ipcRenderer.send(CHANNELS.ASSISTANT_CREATE),
   closeAssistant: () => ipcRenderer.send(CHANNELS.ASSISTANT_CLOSE),

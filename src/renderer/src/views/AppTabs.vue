@@ -1,347 +1,435 @@
 <template>
-  <div id="container">
-    <!-- 动态背景：Pixi 分层渲染（视差 + 发丝飘动 + 耳朵晃动） -->
-    <AnimatedBackground />
-    <!-- 背景提亮遮罩，维持原整体图的白色柔和观感 -->
-    <div class="bg-overlay" aria-hidden="true"></div>
-
-    <aside class="titlebar">
-      <div class="titlebar-icons">
-        <div
-          v-for="(item, index) in titlebarIcons"
-          :key="index"
-          class="titlebar-item"
-          :style="{ backgroundColor: item.color }"
-          :title="item.text"
-          @click="item.action"
-        ></div>
+  <div
+    class="workspace"
+    :class="{ 'in-room': inRoom, harmony: !inRoom, 'wallpaper-only': wallpaperOnly }"
+  >
+    <Transition name="room-wallpaper" :css="inRoom">
+      <div v-if="!inRoom || wallpaperOnly" class="workspace-background" aria-hidden="true">
+        <AnimatedBackground petals />
       </div>
-    </aside>
-
-    <main :style="{ backdropFilter: uiStore.isHomePanelOpen ? 'blur(2px)' : 'none' }">
-      <Transition name="tab-slide" mode="out-in">
-        <div :key="activeTab" class="tab-content-wrapper">
-          <component :is="currentComponent" v-if="currentComponent" />
-        </div>
+    </Transition>
+    <header class="titlebar">
+      <div class="window-actions">
+        <button type="button" title="最小化" aria-label="最小化" @click="api.minimizeApp()">
+          <svg viewBox="0 0 16 16"><path d="M2 8h12" /></svg>
+        </button>
+        <button
+          type="button"
+          title="最大化 / 还原"
+          aria-label="最大化或还原"
+          @click="api.maximizeApp()"
+        >
+          <svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="10" rx="2" /></svg>
+        </button>
+        <button type="button" title="收起到托盘" aria-label="收起到托盘" @click="api.hideApp()">
+          <svg viewBox="0 0 16 16"><path d="M3 3l10 10M13 3 3 13" /></svg>
+        </button>
+      </div>
+    </header>
+    <main>
+      <Transition name="switch" mode="out-in">
+        <component :is="current.component" :key="current.id" />
       </Transition>
     </main>
-    <div id="tabs-container">
-      <div id="tabs">
-        <template v-for="(item, index) in tabsItems" :key="index">
-          <!-- 普通标签 -->
-          <div
-            v-if="!item.special"
-            class="tab-item"
-            :class="{ active: activeTab === index }"
-            @click="item.action"
-          >
-            <div class="icon">
-              <font-awesome-icon :icon="item.icon" />
-            </div>
-          </div>
-
-          <!-- 特殊标签 -->
-          <div
-            v-else
-            class="special-tab"
-            :class="{ active: activeTab === index }"
-            @click="item.action"
-          >
-            <div id="assistant-space-button"></div>
-          </div>
-        </template>
-      </div>
-    </div>
+    <nav id="tabs-container" aria-label="主导航">
+      <button
+        v-for="tab in tabs"
+        :key="tab.id"
+        type="button"
+        :class="{ 'space-tab': tab.id === 'assistant-space' }"
+        :aria-label="tab.name"
+        :aria-current="tab === current ? 'page' : undefined"
+        :title="tab.name"
+        @click="switchTo(tab.id)"
+      >
+        <TabPortrait v-if="tab.id === 'assistant-space'" />
+        <font-awesome-icon v-else :icon="tab.icon" />
+        <span>{{ tab.name }}</span>
+      </button>
+    </nav>
+    <dialog
+      ref="wallpaperDialog"
+      class="wallpaper-wake"
+      aria-label="壁纸纯享模式"
+      @cancel.prevent="wakeWallpaper"
+    >
+      <button
+        type="button"
+        autofocus
+        aria-label="返回应用界面"
+        @click.stop="wakeWallpaper"
+      ></button>
+    </dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted } from 'vue'
-import { useRoute } from 'vue-router'
-import { useUIStore } from '../stores/useUIStore'
-import HomeView from './HomeView.vue'
+import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
+const AnimatedBackground = defineAsyncComponent(
+  () => import('../components/AnimatedBackground.vue')
+)
+import { useRoute, useRouter } from 'vue-router'
+import { faCalendarDays } from '@fortawesome/free-solid-svg-icons/faCalendarDays'
+import TabPortrait from '../components/main/TabPortrait.vue'
+import AssistantDutyView from './AssistantDutyView.vue'
 import AssistantManagerView from './AssistantManagerView.vue'
 import PluginsView from './PluginManagerView.vue'
 import AssistantSpaceView from './AssistantSpaceView.vue'
 import SettingView from './SettingView.vue'
 
-import AnimatedBackground from '../components/AnimatedBackground.vue'
-
 const route = useRoute()
-const uiStore = useUIStore()
-
-const activeTab = ref(0)
-
-const titlebarIcons = [
+const router = useRouter()
+const api = window.api
+onUnmounted(
+  api.assistant.onModelSettings(() => {
+    void router.replace({ name: 'tabs', query: { tab: 'setting', section: 'model' } })
+  })
+)
+const roomTab = {
+  id: 'assistant-space',
+  name: '助手空间',
+  icon: 'house',
+  component: AssistantSpaceView
+}
+const tabs = [
+  { id: 'assistant-duty', name: '助手执勤', icon: faCalendarDays, component: AssistantDutyView },
   {
-    color: '#f3bc4f',
-    text: '最小化',
-    action: () => {
-      window.api.minimizeApp()
-    }
+    id: 'assistant-manager',
+    name: '助手管理',
+    icon: 'user-circle',
+    component: AssistantManagerView
   },
-  {
-    color: '#64c857',
-    text: '最大化',
-    action: () => {
-      window.api.maximizeApp()
-    }
-  },
-  {
-    color: '#e97168',
-    text: '关闭',
-    action: () => {
-      window.api.hideApp()
-    }
-  }
+  roomTab,
+  { id: 'plugin-manager', name: '魔法工坊', icon: 'wand-magic-sparkles', component: PluginsView },
+  { id: 'setting', name: '设置', icon: 'gear', component: SettingView }
 ]
+const current = computed(() => tabs.find((tab) => tab.id === route.query.tab) ?? roomTab)
+const inRoom = computed(() => current.value === roomTab)
 
-// 计算属性
-const tabsItems = computed(() => [
-  {
-    icon: 'fa-solid fa-house',
-    text: '主页',
-    action: () => {
-      switchTab(0)
-    }
-  },
-  {
-    icon: 'fa-solid fa-user-circle',
-    text: '助手管理',
-    action: () => {
-      switchTab(1)
-    }
-  },
-  {
-    special: true,
-    action: () => {
-      switchTab(2)
-    }
-  },
-  {
-    icon: 'fa-solid fa-puzzle-piece',
-    text: '插件',
-    action: () => {
-      switchTab(3)
-    }
-  },
-  {
-    icon: 'fa-solid fa-gear',
-    text: '设置',
-    action: () => {
-      switchTab(4)
-    }
-  }
-])
+// User-testing delay. Set to 120 seconds for the regular idle experience.
+const wallpaperDelay = 120_000
+const wallpaperOnly = ref(false)
+const wallpaperDialog = ref<HTMLDialogElement>()
+const activityEvents = ['pointermove', 'pointerdown', 'wheel', 'keydown'] as const
+let idleTimer: number | undefined
+let lastActivity = 0
 
-// 标签页映射表
-const tabComponents = [HomeView, AssistantManagerView, AssistantSpaceView, PluginsView, SettingView]
-
-const currentComponent = computed(() => {
-  return tabComponents[activeTab.value]
-})
-function switchTab(index: number): void {
-  activeTab.value = index
+function isForeground(): boolean {
+  return document.visibilityState === 'visible' && document.hasFocus()
 }
 
-function applyRouteTab(tab: unknown): void {
-  const tabValue = typeof tab === 'string' ? tab.trim() : ''
+function recordActivity(): void {
+  if (!wallpaperOnly.value) lastActivity = performance.now()
+}
 
-  switch (tabValue) {
-    case 'home':
-      switchTab(0)
-      break
-    case 'assistant-manager':
-      switchTab(1)
-      break
-    case 'assistant-space':
-      switchTab(2)
-      break
-    case 'plugin-manager':
-      switchTab(3)
-      break
-    case 'setting':
-      switchTab(4)
-      break
-    default:
-      break
+function checkIdle(): void {
+  if (!isForeground() || wallpaperOnly.value) return
+  const remaining = wallpaperDelay - (performance.now() - lastActivity)
+  if (remaining > 0) {
+    idleTimer = window.setTimeout(checkIdle, remaining)
+    return
   }
+  wallpaperDialog.value?.showModal()
+  wallpaperOnly.value = true
+}
+
+function restartIdleTimer(): void {
+  window.clearTimeout(idleTimer)
+  if (!isForeground() || wallpaperOnly.value) return
+  recordActivity()
+  idleTimer = window.setTimeout(checkIdle, wallpaperDelay)
+}
+
+function wakeWallpaper(): void {
+  if (!wallpaperOnly.value) return
+  wallpaperOnly.value = false
+  wallpaperDialog.value?.close()
+  restartIdleTimer()
 }
 
 onMounted(() => {
-  applyRouteTab(route.query.tab)
+  for (const event of activityEvents) {
+    window.addEventListener(event, recordActivity, { capture: true, passive: true })
+  }
+  window.addEventListener('focus', restartIdleTimer)
+  window.addEventListener('blur', restartIdleTimer)
+  document.addEventListener('visibilitychange', restartIdleTimer)
+  restartIdleTimer()
 })
+
+onUnmounted(() => {
+  window.clearTimeout(idleTimer)
+  for (const event of activityEvents) window.removeEventListener(event, recordActivity, true)
+  window.removeEventListener('focus', restartIdleTimer)
+  window.removeEventListener('blur', restartIdleTimer)
+  document.removeEventListener('visibilitychange', restartIdleTimer)
+})
+
+watch(
+  () => route.fullPath,
+  () => {
+    if (wallpaperOnly.value) wakeWallpaper()
+    else restartIdleTimer()
+  }
+)
+
+function switchTo(tab: string): void {
+  if (tab !== current.value.id) void router.replace({ name: 'tabs', query: { tab } })
+}
 </script>
 
-<style>
-/* 全局样式 - 重置和基础布局 */
-* {
-  box-sizing: border-box;
-}
-
-html,
-body {
-  margin: 0;
-  padding: 0;
-  width: 100%;
-  overflow: hidden;
-  background: transparent;
-}
-
-main {
-  width: 100%;
-  height: 100%;
-  position: relative;
-  z-index: 2;
-  transition: backdrop-filter 0.6s ease;
-  will-change: backdrop-filter;
-}
-
-#container {
-  width: 100vw;
+<style scoped>
+.workspace {
+  --bar: 36px;
+  --wallpaper-transition: 360ms ease;
+  --page-padding: 0px clamp(24px, 3vw, 64px) 84px;
   height: 100vh;
-  display: flex;
+  width: 100vw;
   position: relative;
   overflow: hidden;
-  background: transparent;
+  color: #353744;
+  background: #f7f8fb;
+  font-family: 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
 }
-
-.bg-overlay {
+.workspace-background {
   position: absolute;
   inset: 0;
-  z-index: 1;
   pointer-events: none;
-  background: linear-gradient(rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0.3));
+  filter: blur(12px);
+  background: #faeff6 url('../assets/images/app_background.png') center / cover no-repeat;
+  transition:
+    filter var(--wallpaper-transition),
+    opacity var(--wallpaper-transition);
 }
-</style>
 
-<style scoped>
-#tabs-container {
+.workspace-background::after {
+  content: '';
   position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(155deg, #fff9fdc9 2%, #fff7fa21 40%, #eee9ff3b 68%, #ffede83b),
+    rgb(255 251 255 / 20%);
+}
+.wallpaper-only .workspace-background {
+  filter: none;
+}
+.wallpaper-only > :is(.titlebar, main, #tabs-container),
+.room-wallpaper-leave-to {
+  opacity: 0;
+}
+.workspace > :is(.titlebar, main) {
+  transition: opacity var(--wallpaper-transition);
+}
+.wallpaper-only > .titlebar,
+.wallpaper-wake,
+.wallpaper-wake button {
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
+.wallpaper-wake {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.wallpaper-wake::backdrop {
+  background: transparent;
+}
+.wallpaper-wake button {
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+:global(
+  body:has(.wallpaper-only)
+    > :is(.blur-modal-overlay, .assistant-menu, .notification-container, .ce-layer)
+),
+:global(body:has(.wallpaper-only) dialog[open]:not(.wallpaper-wake)),
+:global(body:has(.wallpaper-only) dialog[open]:not(.wallpaper-wake)::backdrop) {
+  visibility: hidden;
+}
+
+.harmony {
+  --page-padding: 0 clamp(24px, 3vw, 64px) 90px;
+  --sheet: rgb(255 254 255 / 85%);
+  --veil: rgb(255 252 255 / 71%);
+  --glass-line: rgb(255 255 255 / 90%);
+  --glass-shadow: 0 9px 34px #645c8e15, inset 0 1px 0 #ffffff9e;
+  --glass-filter: blur(14px) saturate(112%);
+}
+.harmony main :deep(.page-title) {
+  color: #dd6089;
+  text-shadow:
+    0 2px 1px #fffc,
+    0 2px 16px white;
+}
+.harmony main :deep(.page-title-description) {
+  color: #706381;
+}
+.harmony:not(.in-room) nav {
+  background: #fffaff9c;
+  border-color: #fffd;
+  box-shadow:
+    0 6px 22px #58456d21,
+    inset 0 1px 1px white;
+}
+.titlebar {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  height: var(--bar);
+  color: #515365;
+}
+
+.window-actions {
+  margin-right: 16px;
+  display: flex;
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
+button {
+  cursor: pointer;
+  color: inherit;
+  border: 0;
+  background: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+button:focus-visible {
+  outline: 3px solid #665e91;
+  outline-offset: 2px;
+}
+.window-actions button {
+  width: 44px;
+  height: var(--bar);
+}
+.window-actions button:hover {
+  background: #84839a25;
+}
+.window-actions button:last-child:hover {
+  color: white;
+  background: #ed647c;
+}
+.window-actions svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  width: 16px;
+}
+.in-room .window-actions svg {
+  filter: drop-shadow(0 1px 2px #48375d9e);
+}
+main {
+  position: absolute;
+  inset: var(--bar) 0 0;
+}
+.in-room main {
+  top: 0;
+}
+nav {
+  position: absolute;
+  --avatar: round(nearest, clamp(68px, 10.2vh, 88px), 2px);
+  --size: round(nearest, clamp(46px, 6.6vh, 55px), 1px);
   bottom: 10px;
   left: 50%;
   transform: translateX(-50%);
-  width: 400px;
-  height: 90px;
   display: flex;
-  flex-direction: row;
-  justify-content: center;
-  align-items: end;
-  transition: all 0.2s ease-in-out;
+  gap: 12px;
+  align-items: center;
+  padding: 7px;
+  border-radius: 42px;
+  border: 1px solid #ffffffc9;
+  background: #f9f9ffc4;
+  backdrop-filter: blur(20px);
+  box-shadow:
+    0 6px 28px #302a4a24,
+    0 1px 4px #302a4a16;
   z-index: 10;
-}
-
-#tabs {
-  /* background-color: #eeeef6bd; */
-  background-color: rgb(247, 247, 247, 0.3);
-  backdrop-filter: blur(5px);
-  border-radius: 50px;
-  box-shadow: 0 3px 15px rgba(179, 179, 179, 0.5);
-  width: auto;
-  height: 70px;
-  display: flex;
-  flex-direction: row;
-  justify-content: space-between;
-  align-items: center;
-  padding: 4px;
-}
-
-.tab-item {
-  cursor: pointer;
-  width: 55px;
-  height: 55px;
-  border-radius: 100%;
-  white-space: nowrap;
-  position: relative;
-  color: #4f4f4f;
-  background-color: white;
-  font-size: 20px;
-  margin: 10px;
-  transition: all 0.2s ease-in-out;
-  box-shadow: 0 0 10px #4f4f4f28;
-}
-
-.tab-item:hover {
-  background-color: #e8eaef;
-  /* color: white; */
-  box-shadow: 0 1px 8px #cbcbcb;
-  transform: scale(1.1);
-}
-
-.tab-item.active {
-  background-color: var(--theme-color);
-  color: white;
-  box-shadow: 0 3px 15px var(--theme-color-shadow);
-}
-
-.tab-item .icon {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.special-tab {
-  margin-bottom: 30px;
-  width: 90px;
-  height: 90px;
-  /* border-radius: 100px 100px 40px 40px; */
-  border-radius: 100%;
-  color: white;
-  /* border: 2px solid #fb7299a9; */
-  border: 2px solid rgb(232, 232, 232);
-  background-color: white;
-  position: relative;
-  box-shadow: 0 0 10px #4f4f4f28;
-  transition: all 0.2s ease-in-out;
-}
-.special-tab:hover {
-  transform: scale(1.05);
-}
-
-.special-tab.active {
-  background-color: var(--theme-color-light);
-  border: 2px solid var(--theme-color);
-  box-shadow: 0 0 10px var(--theme-color-shadow);
-}
-
-#assistant-space-button {
-  position: absolute;
-  bottom: 0;
-  height: 120px;
-  width: 100%;
-  background-image: url('../assets/images/assistant_avatar_medium.png');
-  overflow: hidden;
-  border-radius: 0 0 100px 100px;
-  background-size: 120px;
-  background-position: center top;
-  background-repeat: no-repeat;
-  image-rendering: -webkit-optimize-contrast;
-  image-rendering: smooth;
-  image-rendering: auto;
-}
-
-.tab-content-wrapper {
-  width: 100%;
-  height: 100%;
-}
-
-/* 标签页切换过渡动画 */
-.tab-slide-enter-active,
-.tab-slide-leave-active {
   transition:
-    opacity 0.35s cubic-bezier(0.4, 0, 0.2, 1),
-    transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    left 0.24s ease,
+    opacity var(--wallpaper-transition);
 }
-
-.tab-slide-enter-from {
-  opacity: 0;
-  transform: translateY(12px);
+.in-room:has(.is-chatting) nav {
+  left: 28%;
 }
-
-.tab-slide-leave-to {
+nav button {
+  position: relative;
+  color: #4e5060;
+  background: white;
+  box-shadow: 0 2px 6px #5944601a;
+  width: var(--size);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  font-size: 20px;
+  transition:
+    transform 0.22s,
+    background 0.2s,
+    color 0.2s;
+}
+nav button[aria-current] {
+  color: white;
+  background: var(--theme-color);
+  box-shadow: 0 4px 12px var(--theme-color-shadow);
+}
+nav .space-tab {
+  width: var(--avatar);
+  height: var(--avatar);
+  margin-block: calc((var(--size) - var(--avatar)) / 2);
+  top: -9px;
+  border: 2px solid #f6e5ef;
+  box-shadow: 0 3px 11px #75506a30;
+}
+nav .space-tab[aria-current] {
+  border-color: var(--theme-color);
+  background: var(--theme-color-light);
+}
+.space-tab span {
+  top: calc(-40% - 38px);
+}
+nav button:hover {
+  transform: translateY(-3px);
+}
+nav button:not([aria-current]):hover {
+  color: var(--theme-color);
+}
+nav span {
+  pointer-events: none;
+  position: absolute;
+  top: -40px;
+  padding: 6px 11px;
+  border-radius: 9px;
+  color: white;
+  font:
+    500 13px 'Microsoft YaHei UI',
+    sans-serif;
+  background: #393648;
+  white-space: nowrap;
   opacity: 0;
-  transform: translateY(-8px);
+  transform: translateY(4px);
+  transition: 0.16s;
+}
+nav button:is(:hover, :focus-visible) span {
+  opacity: 1;
+  transform: translateY(0);
+}
+.switch-enter-active,
+.switch-leave-active {
+  transition: opacity 0.14s ease;
+}
+.switch-enter-from,
+.switch-leave-to {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
 }
 </style>

@@ -1,4 +1,5 @@
 import { screen, app, BrowserWindow, systemPreferences } from 'electron'
+import { setRoomActive } from '../services/roomPresence'
 import { randomUUID } from 'crypto'
 import { CHANNELS } from '@shared/ipc/channels'
 import { registerHandle, registerOn } from '../utils/registerIpcHandler'
@@ -6,6 +7,7 @@ import {
   windowRegistry,
   createWindow,
   assistantWindowConfig,
+  mainWindowConfig,
   chatBoxWindowConfig
 } from '../windows'
 import { TipsService } from '../services/tipsService'
@@ -110,7 +112,7 @@ function setupChatBoxIPC(): void {
   })
 
   registerOn(CHANNELS.CHATBOX_CREATE, () => {
-    createWindow(chatBoxWindowConfig)
+    createWindow(chatBoxWindowConfig, { showImmediately: true })
   })
 
   registerOn(CHANNELS.CHATBOX_CLOSE, () => {
@@ -196,6 +198,23 @@ function setupChatBoxIPC(): void {
 }
 
 function setupAssistantIPC(): void {
+  registerOn(CHANNELS.ASSISTANT_OPEN_MODEL_SETTINGS, () => {
+    const win = windowRegistry.getWindowByType('main')
+    if (!win) {
+      void createWindow(
+        { ...mainWindowConfig, route: '/tabs?tab=setting&section=model' },
+        { showImmediately: true }
+      )
+      return
+    }
+    if (win.isMinimized()) win.restore()
+    win.show()
+    win.focus()
+    win.webContents.send(CHANNELS.ASSISTANT_MODEL_SETTINGS_EVENT)
+  })
+  registerOn(CHANNELS.ASSISTANT_ROOM, ({ sender }, active: boolean) =>
+    setRoomActive(sender, active)
+  )
   registerOn(CHANNELS.ASSISTANT_CREATE, () => {
     createWindow(assistantWindowConfig, { showImmediately: true })
   })
