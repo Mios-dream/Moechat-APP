@@ -22,7 +22,7 @@
 
     <!-- 右侧Q版助手图像 -->
     <div class="weather-mascot">
-      <img src="../../../assets/images/助手Q版.png" alt="Q版助手" />
+      <div class="weather-mascot-art" role="img" aria-label="Q版助手"></div>
     </div>
     <!-- 右下角悬浮宠物爪子图标 -->
     <div class="weather-paw">
@@ -383,10 +383,10 @@ defineExpose({
   justify-content: center;
 }
 
-.weather-mascot img {
+.weather-mascot-art {
   width: 120%;
   height: 120%;
-  object-fit: contain;
+  background: var(--theme-mascot) center / contain no-repeat;
 }
 
 /* ── 右下角悬浮宠物爪子图标 ── */

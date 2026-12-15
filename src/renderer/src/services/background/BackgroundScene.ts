@@ -269,6 +269,17 @@ export class BackgroundScene {
   }
 
   /**
+   * 切换拆分图层（背景与角色）的显示状态。
+   * 使用整图主题背景时隐藏这些图层，避免与主题背景图叠加；樱花特效不受影响。
+   * @param visible 是否显示拆分图层
+   */
+  public setLayersVisible(visible: boolean): void {
+    if (!this.app) return
+    for (const layer of this.layerInstances) layer.view.visible = visible
+    if (!this.app.ticker.started) this.app.render()
+  }
+
+  /**
    * 暂停/恢复整个动态背景的动画循环（含背景图层与樱花特效）。
    * 通过停止/启动 Pixi Ticker 实现：暂停时所有动画与每帧更新全部冻结。
    * @param paused true=暂停，false=恢复

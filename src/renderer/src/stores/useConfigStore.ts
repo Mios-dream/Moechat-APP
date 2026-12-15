@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { AppConfig, AppSettings, AssistantConfigSettings } from '@shared/types/appConfig'
+import { DEFAULT_THEME } from '@shared/theme'
 
 // 全局/系统配置默认值（与 configManager.ts 中 appSchema 的默认值保持一致）
 const appDefaultConfig: AppSettings = {
@@ -8,7 +9,7 @@ const appDefaultConfig: AppSettings = {
   autoUpdate: true,
   debugMode: false,
   silentMode: false,
-  themeColor: '#fb7299'
+  themeColor: DEFAULT_THEME.color
 }
 
 // 助手相关配置默认值（与 configManager.ts 中 assistantSchema 的默认值保持一致）

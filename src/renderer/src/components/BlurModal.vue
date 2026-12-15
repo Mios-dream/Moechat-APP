@@ -1,7 +1,11 @@
 <template>
   <teleport to="body">
     <div v-if="modelValue" class="blur-modal-overlay" @click="handleOverlayClick">
-      <div class="blur-modal-container" :class="modalClass" @click.stop>
+      <div
+        class="blur-modal-container glass-surface glass-surface--raised"
+        :class="modalClass"
+        @click.stop
+      >
         <div v-if="showCloseButton" class="modal-close" @click="closeModal">
           <font-awesome-icon icon="times" />
         </div>
@@ -54,9 +58,7 @@ const handleOverlayClick = (): void => {
   left: 0;
   width: 100%;
   height: 100%;
-  /* background-color: rgba(0, 0, 0, 0.3);
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px); */
+  background: rgb(53 37 48 / 15%);
   display: flex;
   justify-content: center;
   align-items: center;
@@ -65,12 +67,6 @@ const handleOverlayClick = (): void => {
 }
 
 .blur-modal-container {
-  /* background: #f6eef1bd; */
-  background: rgba(255, 255, 255, 0.5);
-  backdrop-filter: blur(20px);
-  border-radius: 15px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
-  /* border: 1px solid rgba(255, 255, 255, 0.18); */
   position: relative;
   animation: slideIn 0.3s ease;
 }

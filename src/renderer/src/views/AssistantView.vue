@@ -621,12 +621,6 @@ watch(
   display: block;
 }
 
-.message-form {
-  position: absolute;
-  top: 50%;
-  z-index: 10;
-}
-
 #loading-container {
   position: absolute;
   height: 100%;
@@ -634,34 +628,5 @@ watch(
   display: flex;
   align-items: center;
   justify-content: center;
-  /* border: 2px dashed #a18cd1; */
-}
-
-.seal-core {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  text-align: center;
-  text-shadow: 0 0 18px rgba(255, 138, 198, 0.65);
-}
-
-.core-title {
-  color: #ffd4ea;
-  font-size: clamp(22px, 2.8vw, 40px);
-  letter-spacing: 5px;
-  font-family: 'Rajdhani', 'Segoe UI', sans-serif;
-  font-weight: 700;
-}
-
-.core-subtitle {
-  color: rgba(230, 234, 255, 0.9);
-  font-size: clamp(12px, 1.3vw, 18px);
-  letter-spacing: 3px;
-  font-family: 'Rajdhani', 'Segoe UI', sans-serif;
 }
 </style>

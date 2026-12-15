@@ -7,7 +7,7 @@
           title="魔法工坊"
           description="挑选小组件，装点你的桌面"
         />
-        <div class="mode" role="group" aria-label="工坊分类">
+        <div class="mode glass-surface glass-surface--muted" role="group" aria-label="工坊分类">
           <button :aria-pressed="!plugins" @click="plugins = false">
             <font-awesome-icon icon="fa-solid fa-cubes" /> 桌面小组件
           </button>
@@ -17,162 +17,21 @@
         </div>
       </header>
 
-      <div class="workshop-layout" :class="{ catalog: plugins }">
-        <section class="instances" :aria-label="plugins ? '插件' : '已添加的小组件'">
-          <h2 v-if="!plugins">
+      <div v-if="!plugins" class="workshop-layout">
+        <section class="instances glass-surface glass-surface--muted" aria-label="已添加的小组件">
+          <h2>
             <font-awesome-icon icon="cubes" />
             我的小组件 <small>{{ store.enabledInstances.length }} 个显示中</small>
           </h2>
-          <div v-if="!plugins && loading" class="empty" role="status">正在读取桌面配置…</div>
-          <div v-else-if="!plugins && !store.loaded" class="empty">
+          <div v-if="loading" class="empty" role="status">正在读取桌面配置…</div>
+          <div v-else-if="!store.loaded" class="empty">
             <p>读取桌面配置失败</p>
-            <RoundedButton @click="load">重试</RoundedButton>
+            <button type="button" class="retry" @click="load">重试</button>
           </div>
-          <div v-else-if="plugins || !store.instances.length" class="empty illustrated">
-            <svg
-              class="story"
-              viewBox="0 0 320 236"
-              aria-hidden="true"
-              fill="none"
-              stroke-linejoin="round"
-              stroke-linecap="round"
-            >
-              <!-- 星轨与云层 -->
-              <ellipse cx="161" cy="216" rx="114" ry="11" fill="#e4cff3" opacity=".48" />
-              <circle cx="161" cy="118" r="102" fill="#f1e9ff" />
-              <circle
-                cx="161"
-                cy="118"
-                r="94"
-                fill="#ffeff6"
-                stroke="#fff"
-                stroke-width="2.5"
-                stroke-dasharray="3 7"
-              />
-              <path
-                fill="#fff"
-                d="M64 167C33 167 31 133 59 130C55 111 86 104 95 121C103 109 126 119 126 136C148 136 159 174 115 174Z"
-              />
-              <path
-                fill="#fff"
-                d="M222 116C203 116 198 91 215 88C224 64 248 66 258 83C276 76 292 93 284 107Q282 116 267 116Z"
-              />
-              <ellipse
-                cx="160"
-                cy="124"
-                rx="143"
-                ry="54"
-                transform="rotate(-20 160 124)"
-                stroke="#d6b9eb"
-                stroke-width="2"
-                stroke-dasharray="3 6"
-              />
-              <path
-                d="M52 65Q74 87 94 61Q67 66 72 35Q47 43 52 65Z"
-                fill="#ffdf82"
-                stroke="#fff"
-                stroke-width="4"
-              />
-              <path
-                d="M34 99Q45 100 46 87Q47 100 58 99Q47 101 46 112Q44 101 34 99M239 36Q252 35 252 19Q253 34 266 36Q253 39 252 52Q251 38 239 36"
-                fill="#ffb1cc"
-              />
-              <path
-                d="M275 138L280 149L292 151L283 160L285 172L274 166L263 172L265 159L256 151L269 149Z"
-                fill="#ffdc81"
-                stroke="#fff"
-                stroke-width="4"
-              />
-              <circle cx="38" cy="162" r="5" fill="#9ed6f6" />
-              <circle cx="99" cy="35" r="4" fill="#f4a8c4" />
-              <circle cx="285" cy="76" r="5" fill="#ffce6e" />
-              <!-- 蝴蝶结兔子 -->
-              <g stroke="#84617d" stroke-width="3.1">
-                <path d="M151 96C87 18 138 -19 155 72C155 -8 211 8 171 95" fill="#fffaff" />
-                <path
-                  d="M141 76Q122 35 132 35Q139 35 148 75M161 75Q169 26 178 35Q187 40 170 76"
-                  fill="#ffc7d9"
-                  stroke="none"
-                />
-                <path
-                  d="M102 121C102 72 132 66 159 66C198 66 217 91 214 123C214 158 176 158 159 158C131 158 102 153 102 121Z"
-                  fill="#fffdfd"
-                />
-                <path
-                  d="M150 72Q119 46 122 67L124 81Q129 89 151 76Q179 90 181 79L183 62Q181 52 153 71Z"
-                  fill="#ff92b5"
-                />
-                <circle cx="152" cy="73" r="7" fill="#ff729f" />
-                <path d="M149 125Q153 133 159 125Q164 132 169 125" stroke-width="2.5" />
-              </g>
-              <ellipse cx="134" cy="116" rx="5" ry="8" fill="#694663" />
-              <ellipse cx="184" cy="116" rx="5" ry="8" fill="#694663" />
-              <circle cx="135" cy="113" r="1.5" fill="white" />
-              <circle cx="185" cy="113" r="1.5" fill="white" />
-              <ellipse cx="124" cy="128" rx="9" ry="5" fill="#ffc6d3" />
-              <ellipse cx="194" cy="128" rx="9" ry="5" fill="#ffc6d3" />
-              <!-- 魔法笔与翻开的手账 -->
-              <g stroke-width="3" stroke="#84617d">
-                <path d="M204 157L241 91" stroke="#fff" stroke-width="12" />
-                <path d="M204 157L241 91" stroke="#ae86d9" stroke-width="7" />
-                <path
-                  d="M245 59L250 77L267 84L251 93L249 111L234 98L217 102L224 85L216 70L235 73Z"
-                  fill="#ffdf83"
-                  stroke="#e6a954"
-                />
-                <path
-                  d="M89 149Q125 138 159 157Q195 138 230 149L248 205Q204 202 170 217Q160 225 149 217Q112 203 71 205Z"
-                  fill="#bd98eb"
-                />
-                <path
-                  d="M91 138Q125 131 159 153Q193 131 228 138L241 196Q194 192 159 211Q121 192 78 196Z"
-                  fill="#fff7e3"
-                />
-                <path d="M159 153V211" stroke="#e7c6a4" />
-                <path
-                  d="M101 157Q121 154 146 166M96 170Q119 166 146 179M93 183Q124 179 146 191M178 179Q196 170 220 170M178 191Q200 183 225 183"
-                  stroke="#e8c7aa"
-                  stroke-width="4"
-                />
-                <path d="M188 148L202 144L208 171L199 166L193 175Z" fill="#ff95af" stroke="none" />
-                <path
-                  d="M96 137C83 139 86 160 98 159C110 158 109 134 96 137ZM219 136C208 137 208 159 220 158C232 156 232 135 219 136Z"
-                  fill="#fff"
-                />
-              </g>
-              <g v-if="plugins" transform="translate(28 117) rotate(-14 30 30)">
-                <path
-                  d="M9 9H27C20 -9 49 -9 42 9H58V26C75 18 75 48 58 40V58H42C48 42 20 42 27 58H9V40C26 48 26 18 9 26Z"
-                  fill="#9ed4fa"
-                  stroke="#fff"
-                  stroke-width="5"
-                />
-              </g>
-              <g
-                v-else
-                transform="translate(48 159) rotate(-12 15 23)"
-                stroke="#a580ae"
-                stroke-width="2.5"
-              >
-                <path d="M10 6H25V22Q51 48 29 52H5Q-15 47 10 22Z" fill="#fff" />
-                <path
-                  d="M7 29Q17 35 27 29Q45 50 21 49H10Q-5 49 7 29Z"
-                  fill="#a5dff5"
-                  stroke="none"
-                />
-                <rect x="6" width="23" height="10" rx="3" fill="#ffd48f" />
-                <circle cx="11" cy="40" r="3" fill="#fff" stroke="none" />
-              </g>
-            </svg>
+          <div v-else-if="!store.instances.length" class="empty illustrated">
+            <img class="story" src="../assets/images/workshop-assistant.svg" alt="" />
 
-            <div v-if="plugins" class="intro">
-              <h2>暂无可用插件</h2>
-              <p>当前版本暂不支持安装第三方插件。<br />试试给桌面添一张便签，或让助手管理待办。</p>
-              <RoundedButton @click="plugins = false"
-                >浏览小组件 <font-awesome-icon icon="chevron-right"
-              /></RoundedButton>
-            </div>
-            <div v-else class="intro">
+            <div class="intro">
               <strong>第一件小组件，选哪个？</strong>
               <p>从右边挑一个，点「添加」放到桌面。</p>
             </div>
@@ -227,7 +86,7 @@
               </button>
             </li>
           </ul>
-          <div v-if="!plugins && store.instances.length" class="desk-footer">
+          <div v-if="store.instances.length" class="desk-footer">
             <svg viewBox="0 0 260 72" aria-hidden="true" fill="none">
               <path d="M0 61Q70 5 149 44T260 16V72H0" fill="#ffe6ee" />
               <path d="M0 28Q64 65 171 35Q221 18 260 35V72H0" fill="#eadffd" opacity=".7" />
@@ -251,7 +110,7 @@
           </div>
         </section>
 
-        <section v-if="!plugins" class="library" aria-label="小组件库">
+        <section class="library glass-surface" aria-label="小组件库">
           <h2>
             <font-awesome-icon icon="box-open" /> 小组件库 <small>{{ widgets.length }} 种</small>
           </h2>
@@ -424,10 +283,29 @@
           </div>
         </section>
       </div>
+
+      <section
+        v-else
+        class="plugin-empty glass-surface glass-surface--muted"
+        aria-labelledby="plugin-empty-title"
+      >
+        <div class="plugin-empty-content">
+          <img
+            class="plugin-empty-art"
+            src="../assets/images/workshop-assistant.svg#plugins"
+            alt=""
+          />
+          <div class="plugin-empty-copy">
+            <h2 id="plugin-empty-title">暂无可用插件</h2>
+            <p>插件市场暂未开放。</p>
+          </div>
+        </div>
+      </section>
     </div>
     <ConfirmDialog
       v-model="showConfirm"
       title="删除小组件"
+      variant="danger"
       :message="
         '确定从桌面移除「' + deleting.name + '」并删除这个实例的配置吗？如需保留，请改用隐藏。'
       "
@@ -447,7 +325,6 @@ import { WidgetManager } from '../services/widgetManager'
 import { widgetRegistry } from '../services/widgetRegistry'
 import { NotificationService } from '../services/NotificationService'
 import ConfirmDialog from '../components/ConfirmDialog.vue'
-import RoundedButton from '../components/RoundedButton.vue'
 
 const plugins = ref(false)
 const tipIndex = ref(0)
@@ -560,7 +437,7 @@ onUnmounted(() => unsubscribe?.())
 
 <style scoped>
 .workshop {
-  --brand: #fb7299;
+  --brand: var(--theme-color);
   --line: #f2e4ee;
   --muted: #777586;
   --ink: #393645;
@@ -619,7 +496,7 @@ p {
 }
 h2 small {
   color: #b74e71;
-  background: #fff0f5;
+  background: var(--ui-accent-tint);
   padding: 2px 9px;
   border-radius: 20px;
   font-size: 12px;
@@ -642,41 +519,30 @@ button:focus-visible {
 }
 button:hover:not(:disabled) {
   color: #bb456a;
-  background: #fff0f5;
+  background: var(--ui-accent-tint);
 }
 button:disabled {
   cursor: default;
   opacity: 0.5;
-}
-.mode,
-.instances,
-.library,
-article,
-.guide {
-  background: var(--sheet, white);
-  backdrop-filter: var(--glass-filter, none);
-  border: 1px solid var(--glass-line, var(--line));
-  border-radius: 20px;
-  box-shadow: var(--glass-shadow, 0 5px 17px #9d729411);
 }
 .mode {
   padding: 4px;
   gap: 4px;
   border-radius: 15px;
 }
+button[aria-pressed='true'] {
+  background: var(--brand);
+  color: white;
+  box-shadow: 0 3px 9px color-mix(in srgb, var(--theme-color) 19%, transparent);
+}
+button[aria-pressed='true']:hover:not(:disabled) {
+  background: var(--theme-color-dark);
+  color: white;
+}
 .mode button {
   padding: 7px 18px;
   font-weight: 600;
   font-size: 13px;
-}
-button[aria-pressed='true'] {
-  background: var(--brand);
-  color: white;
-  box-shadow: 0 3px 9px #fb729930;
-}
-button[aria-pressed='true']:hover:not(:disabled) {
-  background: #ee5c8b;
-  color: white;
 }
 .workshop-layout {
   display: grid;
@@ -685,7 +551,6 @@ button[aria-pressed='true']:hover:not(:disabled) {
   gap: clamp(18px, 1.65vw, 32px);
 }
 .instances {
-  background: var(--veil, white);
   padding: clamp(13px, 1.3vw, 24px);
   display: flex;
   flex-direction: column;
@@ -768,7 +633,7 @@ li .remove:hover:not(:disabled) {
 .story {
   width: 95%;
   max-height: 57%;
-  overflow: visible;
+  object-fit: contain;
 }
 .intro strong {
   font-size: clamp(15px, 1.05vw, 20px);
@@ -777,43 +642,56 @@ li .remove:hover:not(:disabled) {
   margin-top: 9px;
   line-height: 1.8;
 }
-.catalog {
-  grid-template-columns: 1fr;
+.plugin-empty {
+  display: grid;
+  place-items: center;
+  min-height: 300px;
+  padding: clamp(20px, 3vw, 40px);
+  text-align: center;
 }
-.catalog .instances {
-  background:
-    radial-gradient(circle at 5% 2%, #ffe1ec, transparent 37%),
-    radial-gradient(circle at 96% 100%, #e9deff, transparent 38%),
-    radial-gradient(circle, #efddeb 1px, transparent 1.5px) 0 0 /18px 18px,
-    #fffbfe;
+.plugin-empty-content,
+.plugin-empty-copy {
+  display: grid;
+  justify-items: center;
 }
-.catalog .empty {
-  flex-direction: row;
-  gap: clamp(30px, 6vw, 110px);
-  text-align: left;
-  background: radial-gradient(ellipse at center, white 25%, transparent 75%);
+.plugin-empty-content {
+  gap: 16px;
+  animation: plugin-empty-enter var(--ui-motion-enter) var(--ui-ease) both;
 }
-.catalog .story {
-  width: 42%;
-  max-width: 615px;
-  max-height: 88%;
+.plugin-empty-art {
+  width: clamp(176px, 43vh, 340px);
+  max-width: 100%;
 }
-.catalog h2 {
-  font-size: clamp(25px, 2.2vw, 38px);
+.plugin-empty-copy {
+  gap: 6px;
+  font-family: 'SanJiFangYuanFont', sans-serif;
 }
-.catalog p {
-  font-size: clamp(14px, 0.95vw, 18px);
+.plugin-empty-copy h2 {
+  color: var(--ui-ink);
+  font-size: clamp(18px, 1.4vw, 22px);
 }
-.catalog .button {
+.plugin-empty-copy p {
+  color: var(--ui-muted);
+  font-size: 14px;
+}
+@keyframes plugin-empty-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.retry {
+  padding: 8px 16px;
+  min-width: 90px;
+  border: 2px solid var(--theme-color-light);
+  border-radius: 50px;
+  color: var(--theme-color-light);
+  font-size: 14px;
+}
+.retry:hover {
   color: white;
-  background: var(--brand);
-  border: none;
-  border-radius: 13px;
-  font-size: 15px;
-  padding: 12px 19px;
-  margin-top: 24px;
-  gap: 14px;
-  box-shadow: 0 4px 12px #fb72992e;
+  background: var(--theme-color);
+  border-color: var(--theme-color);
 }
 .library {
   display: grid;
@@ -829,8 +707,9 @@ li .remove:hover:not(:disabled) {
   border-bottom: 1px dashed #eedde8;
 }
 .library article {
+  border: 1px solid #efe4ef;
+  border-radius: 20px;
   background: #fff;
-  border-color: #efe4ef;
   backdrop-filter: none;
   box-shadow: 0 3px 10px #62426e0d;
 }
@@ -920,14 +799,15 @@ article p {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  font-family: 'SanJiFangYuanFont';
 }
 .add {
   flex-shrink: 0;
   font-size: clamp(12px, 0.85vw, 14px);
   font-weight: 600;
   gap: 4px;
-  color: #c7456d;
-  background: #fff0f5;
+  color: var(--ui-accent-text);
+  background: var(--ui-accent-tint);
   padding: 6px 11px;
   border-radius: 10px;
 }
@@ -947,6 +827,7 @@ article p {
     radial-gradient(circle at 92% 85%, white 0%, transparent 34%),
     linear-gradient(140deg, #fff4fa, #eee6ff);
   border-color: white;
+  border-radius: 20px;
   outline: 1px solid #eadaf3;
   outline-offset: -5px;
 }

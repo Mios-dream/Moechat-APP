@@ -1,0 +1,60 @@
+:root {
+  --ui-ink: #383838;
+  --ui-muted: color-mix(in srgb, var(--ui-ink) 76%, white);
+  --ui-line: color-mix(in srgb, var(--ui-ink) 17%, white);
+  --ui-accent-text: color-mix(in srgb, var(--theme-color) 44%, var(--ui-ink));
+  --ui-accent-tint: color-mix(in srgb, var(--theme-color) 12%, white);
+  --ui-accent-tint-hover: color-mix(in srgb, var(--theme-color) 24%, white);
+  --ui-accent-line: color-mix(in srgb, var(--theme-color) 52%, white);
+  --ui-motion-fast: 160ms;
+  --ui-motion-enter: 220ms;
+  --ui-ease: cubic-bezier(0.2, 0.65, 0.3, 1);
+  --ui-danger: #ab394d;
+  --ui-danger-tint: color-mix(in srgb, var(--ui-danger) 9%, white);
+  --ui-glow:
+    0 0 0 2px color-mix(in srgb, var(--theme-color) 20%, transparent),
+    0 0 15px color-mix(in srgb, var(--theme-color) 39%, transparent);
+  --ui-danger-glow:
+    0 0 0 2px color-mix(in srgb, var(--ui-danger) 14%, transparent),
+    0 0 15px color-mix(in srgb, var(--ui-danger) 24%, transparent);
+  --ui-focus: var(--ui-accent-text);
+  --glass-surface: rgb(255 255 255 / 91%);
+  --glass-surface-muted: rgb(255 255 255 / 85%);
+  --glass-surface-raised: rgb(255 255 255 / 96%);
+  --glass-line: rgb(255 255 255 / 90%);
+  --glass-shadow: 0 8px 28px rgb(0 0 0 / 8%), inset 0 1px 0 rgb(255 255 255 / 65%);
+  --glass-filter: blur(18px) saturate(125%);
+  --surface-radius: 22px;
+}
+
+.glass-surface {
+  background: var(--glass-surface);
+  border: 1px solid var(--glass-line);
+  border-radius: var(--surface-radius);
+  box-shadow: var(--glass-shadow);
+  backdrop-filter: var(--glass-filter);
+}
+
+.glass-surface--muted {
+  background: var(--glass-surface-muted);
+}
+
+.glass-surface--raised {
+  background: var(--glass-surface-raised);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-surface: #fff;
+    --glass-surface-muted: #fff;
+    --glass-surface-raised: #fff;
+    --glass-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ui-motion-fast: 0ms;
+    --ui-motion-enter: 0ms;
+  }
+}

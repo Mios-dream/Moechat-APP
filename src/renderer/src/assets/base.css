@@ -1,10 +1,12 @@
+@import './ui-theme.css';
+
 :root {
-  /* --theme-color: rgb(251, 114, 153); */
-  --theme-color-light: rgb(252, 165, 185);
-  --theme-color-dark: rgb(249, 90, 138);
-  --theme-color-shadow: rgb(255, 192, 214);
-  --theme-text-color-dark: rgb(79, 79, 79);
-  --theme-color: rgb(252, 142, 173);
+  --theme-color: #fb7299;
+  --theme-mascot: url('./images/助手Q版.png');
+  --theme-color-light: color-mix(in srgb, var(--theme-color) 65%, white);
+  --theme-color-dark: color-mix(in srgb, var(--theme-color) 80%, black);
+  --theme-color-shadow: color-mix(in srgb, var(--theme-color) 50%, transparent);
+  --theme-text-color-dark: var(--ui-ink);
 }
 
 html,
@@ -17,9 +19,12 @@ body {
   box-sizing: border-box;
   user-select: none;
   scrollbar-width: thin;
-  scrollbar-color: #ffc0d6 transparent;
-  /* font-family: 'SanJiFangYuanFont'; */
+  scrollbar-color: var(--ui-accent-line) transparent;
   font-family: 'LoliFont';
+}
+
+:where(form label, form legend, form input, form select, form option, form textarea, form button) {
+  font-family: 'SanJiFangYuanFont';
 }
 
 .page-title {
@@ -27,7 +32,7 @@ body {
   font-weight: bold;
   margin-top: 20px;
   margin-bottom: 10px;
-  color: #fb7299d3;
+  color: var(--theme-color);
   font-family: 'KaTongFont';
 }
 
@@ -83,7 +88,6 @@ body {
 
 .titlebar-item {
   border-radius: 100%;
-  cursor: pointer;
   width: 13px;
   height: 13px;
   cursor: pointer;

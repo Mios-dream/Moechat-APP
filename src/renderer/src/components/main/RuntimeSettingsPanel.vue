@@ -18,7 +18,6 @@
               v-model="localConfig[model.key].api"
               class="wide-field"
               label="API 地址"
-              themed
               update-on-input
               placeholder="https://.../v1"
             />
@@ -26,7 +25,6 @@
               :id="`${model.key}-name`"
               v-model="localConfig[model.key].model"
               label="模型名称"
-              themed
               update-on-input
               :placeholder="model.example"
             />
@@ -36,7 +34,6 @@
                 v-model="localConfig[model.key].key"
                 :type="showKey[model.key] ? 'text' : 'password'"
                 label="API Key"
-                themed
                 update-on-input
                 placeholder="输入密钥"
               />
@@ -76,7 +73,6 @@
               v-model.trim="localConfig.TTS.genie.data_dir"
               label="GenieData 目录"
               placeholder="data/models/GenieData"
-              themed
               update-on-input
             />
             <SimpleSelect
@@ -92,7 +88,6 @@
               class="wide-field"
               label="自定义 INT8 分层"
               placeholder="int8-layers-0_1"
-              themed
               update-on-input
             />
           </div>
@@ -127,7 +122,6 @@
               type="number"
               :min="option.min"
               :step="1"
-              themed
               update-on-input
             />
           </div>

@@ -121,7 +121,7 @@
 
     <!-- 左侧面板 - 环境检查 -->
     <Transition name="panel-slide-left">
-      <div v-if="showSidePanels" class="side-panel panel-left">
+      <div v-if="showSidePanels" class="side-panel panel-left glass-surface">
         <div class="panel-header">
           <font-awesome-icon icon="fa-solid fa-wind" class="panel-header-icon" />
           <span>世界共鸣</span>
@@ -168,13 +168,20 @@
 
     <!-- 右侧面板 - 日志终端 -->
     <Transition name="panel-slide-right">
-      <div v-if="showSidePanels" class="side-panel panel-right">
+      <div v-if="showSidePanels" class="side-panel panel-right glass-surface">
         <div class="panel-header">
           <font-awesome-icon icon="fa-solid fa-scroll" class="panel-header-icon" />
           <span>应用日志</span>
-          <button class="panel-header-action" title="打开日志目录" @click="openLogDir">
+          <RoundedButton
+            variant="soft"
+            size="small"
+            icon-only
+            class="panel-header-action"
+            title="打开日志目录"
+            @click="openLogDir"
+          >
             <font-awesome-icon icon="fa-solid fa-folder-open" />
-          </button>
+          </RoundedButton>
         </div>
       </div>
     </Transition>
@@ -182,6 +189,7 @@
 </template>
 
 <script setup lang="ts">
+import RoundedButton from '../components/RoundedButton.vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useUIStore } from '../stores/useUIStore'
 import { NotificationService } from '../services/NotificationService'
@@ -243,10 +251,10 @@ const statusText = computed(
 )
 const statusClass = computed(() => coreStateClass.value.replace('core-', 'status-'))
 const heartColorPrimary = computed(() =>
-  coreStateClass.value === 'core-error' ? '#f0a0a8' : '#fb7299'
+  coreStateClass.value === 'core-error' ? '#f0a0a8' : 'var(--theme-color)'
 )
 const heartColorSecondary = computed(() =>
-  coreStateClass.value === 'core-error' ? '#fad0d5' : '#fca5b9'
+  coreStateClass.value === 'core-error' ? '#fad0d5' : 'var(--theme-color-light)'
 )
 // ─── 环境检测 ──────────────────────────────────────
 
@@ -354,7 +362,6 @@ onUnmounted(() => {
 .universe {
   width: 100%;
   height: 100%;
-  /* position: relative; */
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -374,11 +381,11 @@ onUnmounted(() => {
 
 .star {
   position: absolute;
-  background: #fb7299;
+  background: var(--theme-color);
   border-radius: 50%;
   opacity: 0;
   animation: starTwinkle ease-in-out infinite;
-  box-shadow: 0 0 6px rgba(251, 114, 153, 0.6);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--theme-color) 60%, transparent);
 }
 
 @keyframes starTwinkle {
@@ -436,7 +443,7 @@ onUnmounted(() => {
   position: absolute;
   inset: 0;
   border-radius: 50%;
-  border: 1px solid rgba(251, 114, 153, 0.2);
+  border: 1px solid color-mix(in srgb, var(--theme-color) 20%, transparent);
   animation: haloRotate 20s linear infinite;
 }
 
@@ -444,7 +451,7 @@ onUnmounted(() => {
   position: absolute;
   inset: -20px;
   border-radius: 50%;
-  border: 1px solid rgba(251, 114, 153, 0.15);
+  border: 1px solid color-mix(in srgb, var(--theme-color) 15%, transparent);
   animation: haloRotate 30s linear infinite reverse;
 }
 
@@ -475,7 +482,11 @@ onUnmounted(() => {
   position: absolute;
   inset: -40px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(251, 114, 153, 0.12) 0%, transparent 70%);
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--theme-color) 12%, transparent) 0%,
+    transparent 70%
+  );
   animation: auraPulse 3s ease-in-out infinite;
   pointer-events: none;
 }
@@ -504,7 +515,7 @@ onUnmounted(() => {
 .core-heart {
   width: 100px;
   height: 100px;
-  filter: drop-shadow(0 0 20px rgba(251, 114, 153, 0.35));
+  filter: drop-shadow(0 0 20px color-mix(in srgb, var(--theme-color) 35%, transparent));
   transition: filter 0.5s ease;
 }
 
@@ -543,7 +554,7 @@ onUnmounted(() => {
   position: absolute;
   inset: -20px;
   border-radius: 50%;
-  border: 2px solid rgba(251, 114, 153, 0.25);
+  border: 2px solid color-mix(in srgb, var(--theme-color) 25%, transparent);
   animation: pulseRing 2s ease-out infinite;
   pointer-events: none;
 }
@@ -562,11 +573,15 @@ onUnmounted(() => {
 /* 核心状态变体 */
 
 .core-peace .core-aura {
-  background: radial-gradient(circle, rgba(251, 114, 153, 0.12) 0%, transparent 70%);
+  background: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--theme-color) 12%, transparent) 0%,
+    transparent 70%
+  );
 }
 
 .core-peace .core-heart {
-  filter: drop-shadow(0 0 20px rgba(251, 114, 153, 0.3));
+  filter: drop-shadow(0 0 20px color-mix(in srgb, var(--theme-color) 30%, transparent));
 }
 
 .core-evolving .core-aura {
@@ -721,12 +736,12 @@ onUnmounted(() => {
     135deg,
     rgba(255, 255, 255, 0.97) 0%,
     rgba(255, 240, 245, 0.88) 30%,
-    rgba(251, 114, 153, 0.48) 55%,
+    color-mix(in srgb, var(--theme-color) 48%, transparent) 55%,
     rgba(200, 155, 225, 0.35) 80%,
     rgba(255, 245, 250, 0.82) 100%
   );
   box-shadow:
-    0 6px 18px rgba(251, 114, 153, 0.12),
+    0 6px 18px color-mix(in srgb, var(--theme-color) 12%, transparent),
     0 2px 6px rgba(200, 155, 225, 0.08),
     inset 0 2px 8px rgba(255, 255, 255, 0.75);
   transition:
@@ -1099,9 +1114,9 @@ onUnmounted(() => {
 .wing.spread .wing-feather {
   /* 展开态增强光效: 多层霓虹 glow + 虹彩色调 */
   box-shadow:
-    0 12px 36px rgba(251, 114, 153, 0.45),
+    0 12px 36px color-mix(in srgb, var(--theme-color) 45%, transparent),
     0 4px 16px rgba(200, 155, 225, 0.3),
-    0 0 60px rgba(251, 114, 153, 0.15),
+    0 0 60px color-mix(in srgb, var(--theme-color) 15%, transparent),
     inset 0 3px 12px rgba(255, 255, 255, 0.95);
 }
 
@@ -1124,7 +1139,7 @@ onUnmounted(() => {
     135deg,
     rgba(255, 255, 255, 0.97) 0%,
     rgba(255, 238, 245, 0.85) 35%,
-    rgba(251, 114, 153, 0.5) 60%,
+    color-mix(in srgb, var(--theme-color) 50%, transparent) 60%,
     rgba(200, 155, 225, 0.38) 85%,
     rgba(255, 245, 250, 0.8) 100%
   );
@@ -1136,7 +1151,7 @@ onUnmounted(() => {
     225deg,
     rgba(255, 255, 255, 0.97) 0%,
     rgba(255, 238, 245, 0.85) 35%,
-    rgba(251, 114, 153, 0.5) 60%,
+    color-mix(in srgb, var(--theme-color) 50%, transparent) 60%,
     rgba(200, 155, 225, 0.38) 85%,
     rgba(255, 245, 250, 0.8) 100%
   );
@@ -1169,7 +1184,7 @@ onUnmounted(() => {
   font-weight: 300;
   color: #5a5a5ab0;
   letter-spacing: 0.15em;
-  text-shadow: 0 0 20px rgba(251, 114, 153, 0.3);
+  text-shadow: 0 0 20px color-mix(in srgb, var(--theme-color) 30%, transparent);
   font-family: 'KaTongFont';
 }
 
@@ -1186,13 +1201,12 @@ onUnmounted(() => {
   padding: 4px 16px;
   border-radius: 20px;
   letter-spacing: 0.08em;
-  backdrop-filter: blur(10px);
 }
 
 .status-peace {
-  color: #fb7299;
-  background: rgba(251, 114, 153, 0.08);
-  border: 1px solid rgba(251, 114, 153, 0.15);
+  color: var(--ui-accent-text);
+  background: color-mix(in srgb, var(--theme-color) 8%, transparent);
+  border: 1px solid color-mix(in srgb, var(--theme-color) 15%, transparent);
 }
 
 .status-evolving {
@@ -1227,39 +1241,9 @@ onUnmounted(() => {
 
 .whisper-line.hint {
   font-size: 11px;
-  color: #fb7299;
+  color: var(--ui-accent-text);
   font-style: italic;
   animation: hintFloat 3s ease-in-out infinite;
-}
-
-.whisper-line.service-hint {
-  font-size: 11px;
-  font-weight: 400;
-  padding: 2px 12px;
-  border-radius: 12px;
-  letter-spacing: 0.06em;
-}
-.whisper-line.service-hint.service-down {
-  color: rgba(200, 189, 216, 0.8);
-  background: rgba(200, 189, 216, 0.06);
-  border: 1px solid rgba(200, 189, 216, 0.1);
-}
-.whisper-line.service-hint.service-starting {
-  color: rgba(168, 139, 250, 0.85);
-  background: rgba(168, 139, 250, 0.06);
-  border: 1px solid rgba(168, 139, 250, 0.12);
-  animation: statusGlow 1.5s ease-in-out infinite;
-}
-.whisper-line.service-hint.service-healthy {
-  color: rgba(248, 184, 208, 0.75);
-}
-.whisper-line.service-hint.service-loading {
-  color: rgba(245, 158, 11, 0.8);
-  background: rgba(245, 158, 11, 0.05);
-  border: 1px solid rgba(245, 158, 11, 0.1);
-}
-.whisper-line.service-hint.service-unknown {
-  color: rgba(200, 189, 216, 0.6);
 }
 
 @keyframes hintFloat {
@@ -1274,140 +1258,7 @@ onUnmounted(() => {
   }
 }
 
-/* ─── 悬浮操作按钮 ───────────────────────────────── */
-
-.floating-actions {
-  position: relative;
-  z-index: 20;
-  display: flex;
-  gap: 16px;
-  opacity: 0;
-  transform: translateY(20px);
-  transition: all 0.6s ease 0.3s;
-}
-
-.floating-actions.visible {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-.float-btn {
-  position: relative;
-  width: 48px;
-  height: 48px;
-  border-radius: 50%;
-  border: 1px solid rgba(251, 114, 153, 0.15);
-  background: rgba(255, 255, 255, 0.75);
-  backdrop-filter: blur(10px);
-  color: #4f4f4f;
-  font-size: 16px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.3s ease;
-  overflow: hidden;
-}
-
-.float-btn:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.95);
-  border-color: rgba(251, 114, 153, 0.4);
-  color: #fb7299;
-  transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(251, 114, 153, 0.15);
-}
-
-.float-btn:disabled {
-  opacity: 0.3;
-  cursor: not-allowed;
-}
-
-.orbit-ring {
-  position: absolute;
-  inset: -4px;
-  border-radius: 50%;
-  border: 1px solid rgba(251, 114, 153, 0.3);
-  animation: orbitSpin 3s linear infinite;
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-
-.orbit-btn:hover .orbit-ring {
-  opacity: 1;
-}
-
-@keyframes orbitSpin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 /* 唤醒按钮 */
-.start-btn {
-  border-color: rgba(34, 197, 94, 0.25);
-  color: rgba(34, 197, 94, 0.8);
-}
-.start-btn:hover:not(:disabled) {
-  border-color: rgba(34, 197, 94, 0.5);
-  color: rgba(34, 197, 94, 1);
-  box-shadow: 0 8px 24px rgba(34, 197, 94, 0.2);
-}
-.start-pulse {
-  position: absolute;
-  inset: 0;
-  border-radius: 50%;
-  background: radial-gradient(circle, rgba(34, 197, 94, 0.25) 0%, transparent 70%);
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-.start-btn:hover .start-pulse {
-  opacity: 1;
-  animation: particleBurst 1s ease-out infinite;
-}
-
-/* 重启按钮 */
-.restart-btn {
-  border-color: rgba(168, 139, 250, 0.25);
-  color: rgba(168, 139, 250, 0.8);
-}
-.restart-btn:hover:not(:disabled) {
-  border-color: rgba(168, 139, 250, 0.5);
-  color: rgba(168, 139, 250, 1);
-  box-shadow: 0 8px 24px rgba(168, 139, 250, 0.2);
-}
-.restart-ring {
-  position: absolute;
-  inset: -4px;
-  border-radius: 50%;
-  border: 1px dashed rgba(168, 139, 250, 0.45);
-  animation: retrySpin 2.5s linear infinite;
-  opacity: 0;
-  transition: opacity 0.3s ease;
-}
-.restart-btn:hover .restart-ring {
-  opacity: 1;
-}
-
-/* 进行中按钮 */
-.starting-btn {
-  border-color: rgba(168, 139, 250, 0.35);
-  color: rgba(168, 139, 250, 0.9);
-  cursor: not-allowed;
-}
-
-/* 同步依赖按钮 */
-.sync-btn {
-  border-color: rgba(245, 158, 11, 0.25);
-  color: rgba(245, 158, 11, 0.8);
-}
-.sync-btn:hover:not(:disabled) {
-  border-color: rgba(245, 158, 11, 0.5);
-  color: rgba(245, 158, 11, 1);
-  box-shadow: 0 8px 24px rgba(245, 158, 11, 0.2);
-}
 
 /* ─── 侧边毛玻璃面板 ───────────────────────────────── */
 
@@ -1418,15 +1269,6 @@ onUnmounted(() => {
   z-index: 25;
   display: flex;
   flex-direction: column;
-  background: rgba(255, 255, 255, 0.42);
-  backdrop-filter: blur(16px) saturate(1.2);
-  -webkit-backdrop-filter: blur(16px) saturate(1.2);
-  border: 1px solid rgba(255, 255, 255, 0.5);
-  border-radius: 16px;
-  box-shadow:
-    0 8px 40px rgba(251, 114, 153, 0.12),
-    0 2px 12px rgba(0, 0, 0, 0.04),
-    inset 0 1px 0 rgba(255, 255, 255, 0.3);
   pointer-events: auto;
   overflow: hidden;
 }
@@ -1444,7 +1286,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
   padding: 20px 20px 14px;
-  border-bottom: 1px solid rgba(251, 114, 153, 0.08);
+  border-bottom: 1px solid color-mix(in srgb, var(--theme-color) 8%, transparent);
   font-size: 14px;
   font-weight: 500;
   color: #4f4f4f;
@@ -1453,23 +1295,12 @@ onUnmounted(() => {
 }
 
 .panel-header-icon {
-  color: #fb7299;
+  color: var(--ui-accent-text);
   font-size: 13px;
 }
 
 .panel-header-action {
   margin-left: auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border: none;
-  border-radius: 6px;
-  background: rgba(251, 114, 153, 0.08);
-  color: #fb7299;
-  cursor: pointer;
-  font-size: 13px;
 }
 
 .panel-body {
@@ -1486,7 +1317,7 @@ onUnmounted(() => {
 }
 
 .panel-body::-webkit-scrollbar-thumb {
-  background: rgba(251, 114, 153, 0.15);
+  background: color-mix(in srgb, var(--theme-color) 15%, transparent);
   border-radius: 2px;
 }
 
@@ -1507,9 +1338,9 @@ onUnmounted(() => {
 }
 
 .overall-pass {
-  color: rgba(251, 114, 153, 0.9);
-  background: rgba(251, 114, 153, 0.06);
-  border: 1px solid rgba(251, 114, 153, 0.12);
+  color: color-mix(in srgb, var(--ui-accent-text) 90%, transparent);
+  background: color-mix(in srgb, var(--theme-color) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--theme-color) 12%, transparent);
 }
 
 .overall-fail {
@@ -1526,13 +1357,13 @@ onUnmounted(() => {
   padding: 10px 14px;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.5);
-  border: 1px solid rgba(251, 114, 153, 0.06);
+  border: 1px solid color-mix(in srgb, var(--theme-color) 6%, transparent);
   transition: all 0.2s ease;
 }
 
 .panel-item:hover {
   background: rgba(255, 255, 255, 0.8);
-  border-color: rgba(251, 114, 153, 0.12);
+  border-color: color-mix(in srgb, var(--theme-color) 12%, transparent);
 }
 
 .panel-item-icon {
@@ -1542,7 +1373,7 @@ onUnmounted(() => {
 }
 
 .item-pass .panel-item-icon {
-  color: rgba(251, 114, 153, 0.8);
+  color: color-mix(in srgb, var(--ui-accent-text) 80%, transparent);
 }
 
 .item-fail .panel-item-icon {
@@ -1566,17 +1397,6 @@ onUnmounted(() => {
   font-size: 11px;
   color: #999;
   word-break: break-all;
-}
-
-/* 日志终端容器 */
-.panel-body-terminal {
-  padding: 0;
-  display: flex;
-}
-
-.panel-body-terminal > :deep(div) {
-  width: 100%;
-  height: 100%;
 }
 
 /* 空状态 */

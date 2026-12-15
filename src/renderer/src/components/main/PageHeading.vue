@@ -22,7 +22,7 @@ defineProps<{ id?: string; title: string; description: string }>()
 .page-title {
   font-size: clamp(30px, 4.35vh, 40px);
   letter-spacing: 0.045em;
-  color: #ee739b;
+  color: var(--theme-color);
 }
 .page-title-description {
   font-size: clamp(14px, 1.9vh, 17px);

@@ -1,10 +1,10 @@
 <template>
   <div class="tips-root" :class="{ visible: isVisible, leaving: isLeaving }">
-    <div class="tips-card">
+    <div class="tips-card glass-surface glass-surface--raised">
       <!-- 头像区域 -->
       <div class="avatar-section">
         <div class="avatar-glow"></div>
-        <img src="../assets/images/助手Q版.png" class="avatar-img" />
+        <img :src="theme.mascot" class="avatar-img" alt="" />
       </div>
 
       <!-- 消息区域 -->
@@ -17,7 +17,9 @@
 
 <script setup lang="ts">
 import { ref, onMounted, onUnmounted } from 'vue'
+import { useTheme } from '../composables/useTheme'
 
+const { theme } = useTheme()
 const isVisible = ref(false)
 const isLeaving = ref(false)
 const displayMessage = ref('')
@@ -121,13 +123,6 @@ onUnmounted(() => {
   align-items: center;
   gap: 16px;
   padding: 16px 22px 16px 16px;
-  background: rgba(255, 255, 255, 0.88);
-  border-radius: 22px;
-  border: 1.5px solid rgba(251, 114, 153, 0.25);
-  box-shadow:
-    0 8px 10px rgba(251, 114, 153, 0.12),
-    0 2px 8px rgba(251, 114, 153, 0.08),
-    0 0 0 1px rgba(255, 255, 255, 0.5) inset;
   max-width: 380px;
   min-width: 260px;
   overflow: hidden;
@@ -147,14 +142,6 @@ onUnmounted(() => {
     opacity: 1;
     transform: scale(1) translateY(0);
   }
-}
-
-/* 卡片内光晕 */
-.card-shine {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse at 25% 40%, rgba(251, 114, 153, 0.06) 0%, transparent 65%);
-  pointer-events: none;
 }
 
 /* ========== 头像区域 ========== */
@@ -194,7 +181,6 @@ onUnmounted(() => {
 /* 头像图片 */
 .avatar-img {
   background-color: white;
-  border-radius: 50%;
   border: 2px solid #f982a6;
   position: relative;
   width: 100%;
@@ -221,18 +207,6 @@ onUnmounted(() => {
   flex: 1;
   min-width: 0;
   overflow: hidden;
-}
-
-.message-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 6px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.5px;
-  color: #fb7299;
-  text-transform: uppercase;
 }
 
 .message-text {

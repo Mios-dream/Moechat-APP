@@ -10,6 +10,7 @@ import { createPinia } from 'pinia'
 import './assets/base.css'
 import './assets/fonts/font.css'
 import App from './App.vue'
+import { useConfigStore } from './stores/useConfigStore'
 import { createRouter, createWebHashHistory } from 'vue-router'
 import TipsView from './views/TipsView.vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
@@ -32,6 +33,10 @@ const router = createRouter({
 const app = createApp(App)
 app.use(createPinia())
 app.use(router)
+
+const configStore = useConfigStore()
+await configStore.loadConfig()
+configStore.listenForChanges()
 
 app.component('FontAwesomeIcon', FontAwesomeIcon)
 app.mount('#app')

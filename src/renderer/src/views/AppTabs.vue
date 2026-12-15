@@ -1,11 +1,21 @@
 <template>
   <div
     class="workspace"
-    :class="{ 'in-room': inRoom, harmony: !inRoom, 'wallpaper-only': wallpaperOnly }"
+    :class="[
+      { 'in-room': inRoom, harmony: !inRoom, 'wallpaper-only': wallpaperOnly },
+      `theme-${theme.id}`
+    ]"
   >
     <Transition name="room-wallpaper" :css="inRoom">
       <div v-if="!inRoom || wallpaperOnly" class="workspace-background" aria-hidden="true">
-        <AnimatedBackground petals />
+        <Transition name="theme-art">
+          <div
+            :key="theme.id"
+            class="workspace-art"
+            :style="{ backgroundImage: `url(${theme.background})` }"
+          ></div>
+        </Transition>
+        <AnimatedBackground petals :character="theme.id === 'pink'" />
       </div>
     </Transition>
     <header class="titlebar">
@@ -31,7 +41,7 @@
         <component :is="current.component" :key="current.id" />
       </Transition>
     </main>
-    <nav id="tabs-container" aria-label="主导航">
+    <nav id="tabs-container" class="glass-surface glass-surface--muted" aria-label="主导航">
       <button
         v-for="tab in tabs"
         :key="tab.id"
@@ -68,9 +78,12 @@ import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } fr
 const AnimatedBackground = defineAsyncComponent(
   () => import('../components/AnimatedBackground.vue')
 )
+import { storeToRefs } from 'pinia'
 import { useRoute, useRouter } from 'vue-router'
 import { faCalendarDays } from '@fortawesome/free-solid-svg-icons/faCalendarDays'
 import TabPortrait from '../components/main/TabPortrait.vue'
+import { useConfigStore } from '../stores/useConfigStore'
+import { resolveTheme } from '../theme/themes'
 import AssistantDutyView from './AssistantDutyView.vue'
 import AssistantManagerView from './AssistantManagerView.vue'
 import PluginsView from './PluginManagerView.vue'
@@ -80,6 +93,8 @@ import SettingView from './SettingView.vue'
 const route = useRoute()
 const router = useRouter()
 const api = window.api
+const { config } = storeToRefs(useConfigStore())
+const theme = computed(() => resolveTheme(config.value.themeColor))
 onUnmounted(
   api.assistant.onModelSettings(() => {
     void router.replace({ name: 'tabs', query: { tab: 'setting', section: 'model' } })
@@ -196,10 +211,30 @@ function switchTo(tab: string): void {
   inset: 0;
   pointer-events: none;
   filter: blur(12px);
-  background: #faeff6 url('../assets/images/app_background.png') center / cover no-repeat;
+  background: #faeff6;
   transition:
     filter var(--wallpaper-transition),
     opacity var(--wallpaper-transition);
+}
+.workspace-art {
+  position: absolute;
+  inset: 0;
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+.theme-art-enter-active {
+  transition: opacity 320ms ease-out;
+}
+.theme-art-leave-active {
+  transition: opacity 240ms ease-in;
+}
+.theme-art-enter-from,
+.theme-art-leave-to {
+  opacity: 0;
+}
+.theme-blue .workspace-background {
+  background: #eaf3ff;
 }
 
 .workspace-background::after {
@@ -209,6 +244,11 @@ function switchTo(tab: string): void {
   background:
     linear-gradient(155deg, #fff9fdc9 2%, #fff7fa21 40%, #eee9ff3b 68%, #ffede83b),
     rgb(255 251 255 / 20%);
+}
+.theme-blue .workspace-background::after {
+  background:
+    linear-gradient(155deg, #f8fbffd9 2%, #f1f7ff26 40%, #e7f0ff3b 68%, #f3f0ff3b),
+    rgb(247 251 255 / 20%);
 }
 .wallpaper-only .workspace-background {
   filter: none;
@@ -257,27 +297,15 @@ function switchTo(tab: string): void {
 
 .harmony {
   --page-padding: 0 clamp(24px, 3vw, 64px) 90px;
-  --sheet: rgb(255 254 255 / 85%);
-  --veil: rgb(255 252 255 / 71%);
-  --glass-line: rgb(255 255 255 / 90%);
-  --glass-shadow: 0 9px 34px #645c8e15, inset 0 1px 0 #ffffff9e;
-  --glass-filter: blur(14px) saturate(112%);
 }
 .harmony main :deep(.page-title) {
-  color: #dd6089;
+  color: var(--theme-color);
   text-shadow:
     0 2px 1px #fffc,
     0 2px 16px white;
 }
 .harmony main :deep(.page-title-description) {
   color: #706381;
-}
-.harmony:not(.in-room) nav {
-  background: #fffaff9c;
-  border-color: #fffd;
-  box-shadow:
-    0 6px 22px #58456d21,
-    inset 0 1px 1px white;
 }
 .titlebar {
   display: flex;
@@ -345,12 +373,6 @@ nav {
   align-items: center;
   padding: 7px;
   border-radius: 42px;
-  border: 1px solid #ffffffc9;
-  background: #f9f9ffc4;
-  backdrop-filter: blur(20px);
-  box-shadow:
-    0 6px 28px #302a4a24,
-    0 1px 4px #302a4a16;
   z-index: 10;
   transition:
     left 0.24s ease,
@@ -384,6 +406,7 @@ nav .space-tab {
   margin-block: calc((var(--size) - var(--avatar)) / 2);
   top: -9px;
   border: 2px solid #f6e5ef;
+  background: white;
   box-shadow: 0 3px 11px #75506a30;
 }
 nav .space-tab[aria-current] {

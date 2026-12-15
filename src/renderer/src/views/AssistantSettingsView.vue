@@ -1,6 +1,6 @@
 <!-- src/views/AssistantSettingsView.vue —— 桌宠助手悬浮设置面板 -->
 <template>
-  <div class="settings-panel">
+  <div class="settings-panel glass-surface glass-surface--raised">
     <div class="panel-header">
       <span class="panel-title">桌宠设置</span>
       <div class="header-actions">
@@ -327,11 +327,6 @@ watch(
 .settings-panel {
   width: 100vw;
   height: 100vh;
-  /* background-color: rgba(255, 255, 255, 0.96); */
-  background: #f7f7f7;
-  backdrop-filter: blur(10px);
-  border-radius: 12px;
-  box-shadow: 0 8px 32px rgba(251, 114, 153, 0.15);
   display: flex;
   flex-direction: column;
   overflow: hidden;

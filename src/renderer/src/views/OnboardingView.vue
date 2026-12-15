@@ -56,7 +56,7 @@
           </div>
 
           <!-- 本地模式启动阶段：资源装配、依赖同步、模型检查均可能耗时较长。 -->
-          <div class="bootstrap-panel">
+          <div class="bootstrap-panel glass-surface glass-surface--raised">
             <div class="bootstrap-status">{{ logStatusTitle }}</div>
             <div class="bootstrap-sub">{{ logStatusSub }}</div>
             <div class="bootstrap-progress-wrap">
@@ -97,7 +97,7 @@
 
           <!-- 日志抽屉 -->
           <div v-if="showLogDrawer" class="log-overlay" @click.self="toggleLogDrawer">
-            <div class="log-panel">
+            <div class="log-panel glass-surface glass-surface--raised">
               <div class="log-panel-header">
                 <span>启动日志</span>
                 <span class="log-panel-sub">{{ logSourceText }}</span>
@@ -151,7 +151,10 @@
           key="model-config"
           class="screen meeting-bg"
         >
-          <div class="onboarding-panel" :class="{ 'panel-entering': showModelPanel }">
+          <div
+            class="onboarding-panel glass-surface glass-surface--raised"
+            :class="{ 'panel-entering': showModelPanel }"
+          >
             <h2 class="panel-title">配置模型服务</h2>
             <p class="panel-hint">请填写大模型服务的 API 信息</p>
 
@@ -183,29 +186,32 @@
             <p v-if="modelConfigError" class="error-text">{{ modelConfigError }}</p>
 
             <div class="actions">
-              <button
-                class="btn-submit"
+              <RoundedButton
+                variant="primary"
                 :disabled="savingModelConfig || verifyingModelConfig"
                 @click="skipModelConfig"
               >
                 稍后设置
-              </button>
-              <button
-                class="btn-submit"
+              </RoundedButton>
+              <RoundedButton
+                variant="primary"
                 :disabled="savingModelConfig || verifyingModelConfig"
                 @click="submitModelConfig"
               >
                 {{
                   savingModelConfig ? '保存中...' : verifyingModelConfig ? '验证中...' : '下一步'
                 }}
-              </button>
+              </RoundedButton>
             </div>
           </div>
         </div>
 
         <!-- FIRST_MEETING: centered profile card -->
         <div v-else-if="currentState === 'FIRST_MEETING'" key="meeting" class="screen meeting-bg">
-          <div class="onboarding-panel" :class="{ 'panel-entering': showPanel }">
+          <div
+            class="onboarding-panel glass-surface glass-surface--raised"
+            :class="{ 'panel-entering': showPanel }"
+          >
             <h2 class="panel-title">完善阁下的资料</h2>
             <p class="panel-hint">初次见面，可以让我更多的了解一下阁下吗？</p>
 
@@ -234,9 +240,9 @@
             <p v-if="profileError" class="error-text">{{ profileError }}</p>
 
             <div class="actions">
-              <button class="btn-submit" :disabled="savingProfile" @click="submitProfile">
+              <RoundedButton variant="primary" :disabled="savingProfile" @click="submitProfile">
                 {{ savingProfile ? '保存中...' : '完成' }}
-              </button>
+              </RoundedButton>
             </div>
           </div>
         </div>
@@ -272,6 +278,7 @@
 </template>
 
 <script setup lang="ts">
+import RoundedButton from '../components/RoundedButton.vue'
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
@@ -986,14 +993,7 @@ onUnmounted(() => {
   position: relative;
   width: 440px;
   max-width: 90vw;
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(251, 114, 153, 0.2);
-  border-radius: 24px;
   padding: 32px 30px;
-  backdrop-filter: blur(14px);
-  box-shadow:
-    0 20px 56px rgba(180, 60, 90, 0.16),
-    0 0 0 1px rgba(255, 255, 255, 0.4) inset;
   opacity: 0;
   transform: translateY(12px);
   transition:
@@ -1038,21 +1038,22 @@ onUnmounted(() => {
 }
 
 .field span {
-  color: #8d4a67;
+  color: var(--ui-ink);
+  font-family: 'SanJiFangYuanFont';
   font-weight: 600;
   font-size: 13px;
 }
 
 .field input,
 .field select {
-  border: 1px solid #f3c0d2;
+  border: 1px solid var(--ui-line);
   border-radius: 12px;
   padding: 11px 14px;
   font-size: 14px;
   outline: none;
-  background: rgba(255, 248, 250, 0.9);
-  color: #6f2c48;
-  font-family: inherit;
+  background: white;
+  color: var(--ui-ink);
+  font-family: 'SanJiFangYuanFont';
   transition:
     border-color 0.22s ease,
     box-shadow 0.22s ease;
@@ -1060,12 +1061,12 @@ onUnmounted(() => {
 
 .field input:focus,
 .field select:focus {
-  border-color: #fb7299;
-  box-shadow: 0 0 0 3px rgba(251, 114, 153, 0.14);
+  border-color: var(--theme-color);
+  box-shadow: var(--ui-glow);
 }
 
 .field input::placeholder {
-  color: rgba(160, 100, 120, 0.35);
+  color: var(--ui-muted);
 }
 
 .field-full {
@@ -1078,33 +1079,6 @@ onUnmounted(() => {
   margin-top: 22px;
   display: flex;
   justify-content: flex-end;
-}
-
-.btn-submit {
-  border: none;
-  border-radius: 14px;
-  padding: 12px 40px;
-  cursor: pointer;
-  background: linear-gradient(135deg, #fb7299, #f95a8a);
-  color: #fff;
-  font-weight: 700;
-  font-size: 15px;
-  font-family: inherit;
-  letter-spacing: 0.04em;
-  transition:
-    transform 0.16s ease,
-    box-shadow 0.2s ease;
-  box-shadow: 0 8px 22px rgba(249, 90, 138, 0.28);
-}
-
-.btn-submit:hover:not(:disabled) {
-  transform: translateY(-1px);
-  box-shadow: 0 12px 28px rgba(249, 90, 138, 0.36);
-}
-
-.btn-submit:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
 
 /* ─── PROFILE_SYNC ──────────────────────────────────────────────────────── */
@@ -1502,11 +1476,6 @@ onUnmounted(() => {
   align-items: center;
   width: min(420px, 82vw);
   padding: 20px 24px;
-  border-radius: 20px;
-  background: rgba(255, 255, 255, 0.72);
-  border: 1px solid rgba(251, 114, 153, 0.12);
-  backdrop-filter: blur(10px);
-  box-shadow: 0 12px 36px rgba(180, 60, 90, 0.08);
   animation: textFade 0.5s ease;
 }
 
@@ -1647,47 +1616,6 @@ onUnmounted(() => {
   color: rgba(200, 80, 80, 0.75);
 }
 
-.notice-dots {
-  display: flex;
-  gap: 4px;
-}
-
-.notice-dots span {
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: #fb7299;
-  animation: dotBounce 1.2s ease-in-out infinite;
-}
-
-.notice-dots span:nth-child(2) {
-  animation-delay: 0.2s;
-}
-
-.notice-dots span:nth-child(3) {
-  animation-delay: 0.4s;
-}
-
-.notice-btn {
-  margin-left: auto;
-  border: 1px solid rgba(251, 114, 153, 0.2);
-  border-radius: 10px;
-  padding: 4px 12px;
-  background: rgba(255, 255, 255, 0.7);
-  color: #b05473;
-  font-size: 11px;
-  cursor: pointer;
-  font-family: inherit;
-  transition:
-    border-color 0.2s,
-    background 0.2s;
-}
-
-.notice-btn:hover {
-  border-color: rgba(251, 114, 153, 0.4);
-  background: rgba(255, 255, 255, 0.85);
-}
-
 /* ─── 底部工具栏 ──────────────────────────────────────────────────────── */
 
 .awaken-toolbar {
@@ -1752,12 +1680,6 @@ onUnmounted(() => {
 .log-panel {
   width: min(660px, 90vw);
   max-height: min(55vh, 440px);
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid rgba(251, 114, 153, 0.15);
-  border-radius: 20px;
-  box-shadow:
-    0 16px 48px rgba(180, 60, 90, 0.12),
-    0 0 0 1px rgba(255, 255, 255, 0.3) inset;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -1808,13 +1730,6 @@ onUnmounted(() => {
   background: rgba(251, 114, 153, 0.15);
   color: #fb7299;
   transform: scale(1.08);
-}
-
-.log-panel-body {
-  flex: 1;
-  overflow: hidden;
-  min-height: 240px;
-  border-radius: 0 0 16px 16px;
 }
 
 /* ─── 关键帧动画 ────────────────────────────────────────────────────── */
@@ -1868,18 +1783,6 @@ onUnmounted(() => {
   }
 }
 
-@keyframes dotBounce {
-  0%,
-  100% {
-    transform: translateY(0);
-    opacity: 0.3;
-  }
-  50% {
-    transform: translateY(-6px);
-    opacity: 1;
-  }
-}
-
 @keyframes textFade {
   0% {
     opacity: 0;
@@ -1908,21 +1811,5 @@ onUnmounted(() => {
   100% {
     opacity: 1;
   }
-}
-
-/* ─── API 地址输入弹窗 ──────────────────────────────────────────────────── */
-
-.api-input-panel {
-  position: relative;
-  width: 400px;
-  max-width: 90vw;
-  background: rgba(255, 255, 255, 0.95);
-  border: 1px solid rgba(251, 114, 153, 0.2);
-  border-radius: 24px;
-  padding: 32px 30px;
-  backdrop-filter: blur(14px);
-  box-shadow:
-    0 20px 56px rgba(180, 60, 90, 0.16),
-    0 0 0 1px rgba(255, 255, 255, 0.4) inset;
 }
 </style>

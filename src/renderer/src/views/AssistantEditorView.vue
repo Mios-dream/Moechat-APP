@@ -10,21 +10,23 @@
       />
       <div class="actions">
         <template v-if="!isEditMode">
-          <button class="import" :disabled="busy" @click="triggerCharacterCardImport">
+          <RoundedButton variant="ghost" :disabled="busy" @click="triggerCharacterCardImport">
             <font-awesome-icon icon="image" />导入角色卡
-          </button>
-          <button class="import" :disabled="busy" @click="requestZip">
+          </RoundedButton>
+          <RoundedButton variant="ghost" :disabled="busy" @click="requestZip">
             <font-awesome-icon icon="file-zipper" />导入 ZIP 角色包
-          </button>
+          </RoundedButton>
         </template>
-        <button class="cancel-btn" :disabled="busy" @click="requestExit">返回管理</button>
-        <button class="submit-btn" type="submit" form="assistant-form" :disabled="busy">
+        <RoundedButton variant="secondary" :disabled="busy" @click="requestExit"
+          >返回管理</RoundedButton
+        >
+        <RoundedButton variant="primary" type="submit" form="assistant-form" :disabled="busy">
           {{ isSubmitting ? '正在保存…' : isEditMode ? '保存修改' : '添加助手' }}
-        </button>
+        </RoundedButton>
       </div>
     </header>
     <div class="workspace-grid">
-      <aside class="editor-side">
+      <aside class="editor-side glass-surface glass-surface--muted">
         <div class="portrait">
           <button
             class="avatar-button"
@@ -67,7 +69,7 @@
           </button>
         </nav>
       </aside>
-      <section class="editor-paper">
+      <section class="editor-paper glass-surface">
         <header>
           <h2>{{ tabs.find((tab) => tab.value === activeTab)?.label }}</h2>
           <small v-if="changed">有未保存的修改</small>
@@ -81,117 +83,101 @@
         >
           <div v-show="activeTab === 'basic'" class="basic">
             <div class="fields">
-              <div class="form-group">
-                <label for="assistantName">名字</label
-                ><input
-                  id="assistantName"
-                  v-model="formData.name"
-                  type="text"
-                  :disabled="isEditMode"
-                  placeholder="给助手起一个名字"
-                  required
-                />
-              </div>
-              <div class="form-group">
-                <label for="assistantAlias">别称</label
-                ><input
-                  id="assistantAlias"
-                  v-model="formData.alias"
-                  type="text"
-                  placeholder="多个别称用逗号分隔"
-                />
-              </div>
-              <div class="form-group">
-                <label for="assistantUser">对你的称呼</label
-                ><input
-                  id="assistantUser"
-                  v-model="formData.user"
-                  type="text"
-                  placeholder="例如 阁下"
-                />
-              </div>
-              <div class="form-group">
-                <label for="assistantBirthday">生日</label
-                ><input id="assistantBirthday" v-model="formData.birthday" type="date" required />
-              </div>
-              <div class="form-group">
-                <label for="assistantHeight">身高（cm）</label
-                ><input
-                  id="assistantHeight"
-                  v-model.number="formData.height"
-                  type="number"
-                  min="0"
-                  step="any"
-                  required
-                />
-              </div>
-              <div class="form-group">
-                <label for="assistantWeight">体重（kg）</label
-                ><input
-                  id="assistantWeight"
-                  v-model.number="formData.weight"
-                  type="number"
-                  min="0"
-                  step="any"
-                  required
-                />
-              </div>
+              <SimpleInput
+                id="assistantName"
+                v-model="formData.name"
+                type="text"
+                :disabled="isEditMode"
+                placeholder="给助手起一个名字"
+                required
+                label="名字"
+                update-on-input
+              />
+              <SimpleInput
+                id="assistantAlias"
+                v-model="formData.alias"
+                type="text"
+                placeholder="多个别称用逗号分隔"
+                label="别称"
+                update-on-input
+              />
+              <SimpleInput
+                id="assistantUser"
+                v-model="formData.user"
+                type="text"
+                placeholder="例如 阁下"
+                label="对你的称呼"
+                update-on-input
+              />
+              <SimpleInput
+                id="assistantBirthday"
+                v-model="formData.birthday"
+                type="date"
+                required
+                label="生日"
+                update-on-input
+              />
+              <SimpleInput
+                id="assistantHeight"
+                v-model.number="formData.height"
+                type="number"
+                :min="0"
+                :step="'any'"
+                required
+                label="身高（cm）"
+                update-on-input
+              />
+              <SimpleInput
+                id="assistantWeight"
+                v-model.number="formData.weight"
+                type="number"
+                :min="0"
+                :step="'any'"
+                required
+                label="体重（kg）"
+                update-on-input
+              />
             </div>
-            <div class="form-group">
-              <label for="assistantDescription">角色介绍</label>
-              <textarea
-                id="assistantDescription"
-                v-model="formData.description"
-                class="simple-textarea"
-                placeholder="请输入助手的详细描述"
-                rows="4"
-              ></textarea>
-            </div>
+            <SimpleTextarea
+              id="assistantDescription"
+              v-model="formData.description"
+              placeholder="请输入助手的详细描述"
+              rows="4"
+              label="角色介绍"
+            />
 
-            <div class="form-group">
-              <label for="assistantPersonality">角色性格</label>
-              <textarea
-                id="assistantPersonality"
-                v-model="formData.personality"
-                class="simple-textarea"
-                placeholder="例如：活泼、内向等"
-                rows="2"
-              ></textarea>
-            </div>
+            <SimpleTextarea
+              id="assistantPersonality"
+              v-model="formData.personality"
+              placeholder="例如：活泼、内向等"
+              rows="2"
+              label="角色性格"
+            />
 
-            <div class="form-group">
-              <label for="extraDescription">额外描述</label>
-              <textarea
-                id="extraDescription"
-                v-model="formData.extraDescription"
-                class="simple-textarea"
-                placeholder="可以添加一些额外的背景故事或特征描述"
-                rows="4"
-              ></textarea>
-            </div>
+            <SimpleTextarea
+              id="extraDescription"
+              v-model="formData.extraDescription"
+              placeholder="可以添加一些额外的背景故事或特征描述"
+              rows="4"
+              label="额外描述"
+            />
           </div>
           <div v-show="activeTab === 'dialogue'" class="dialogue">
-            <div class="form-group">
-              <label for="mask">用户设定</label>
-              <textarea
-                id="mask"
-                v-model="formData.mask"
-                class="simple-textarea"
-                placeholder="用于在提示词中填充用户的信息，让助手更了解用户"
-                rows="3"
-              ></textarea>
-            </div>
+            <SimpleTextarea
+              id="mask"
+              v-model="formData.mask"
+              placeholder="用于在提示词中填充用户的信息，让助手更了解用户"
+              rows="3"
+              label="用户设定"
+            />
 
-            <div class="form-group">
-              <label for="customPrompt">自定义提示词</label>
-              <textarea
-                id="customPrompt"
-                v-model="formData.customPrompt"
-                class="simple-textarea"
-                placeholder="可以添加自定义的提示词，将不使用模板创建助手"
-                rows="4"
-              ></textarea>
-            </div>
+            <SimpleTextarea
+              id="customPrompt"
+              v-model="formData.customPrompt"
+              placeholder="可以添加自定义的提示词，将不使用模板创建助手"
+              rows="4"
+              label="自定义提示词"
+            />
 
             <div class="form-group">
               <label>对话案例</label>
@@ -201,19 +187,26 @@
                   :key="index"
                   class="example-item"
                 >
-                  <textarea
+                  <SimpleTextarea
                     v-model="formData.messageExamples[index]"
-                    class="simple-textarea"
                     placeholder="输入对话案例..."
+                    :aria-label="`对话案例 ${index + 1}`"
                     rows="2"
-                  ></textarea>
-                  <button type="button" class="remove-example" @click="removeMessageExample(index)">
+                  />
+                  <RoundedButton
+                    class="remove-example"
+                    variant="danger"
+                    size="small"
+                    icon-only
+                    aria-label="删除对话案例"
+                    @click="removeMessageExample(index)"
+                  >
                     ×
-                  </button>
+                  </RoundedButton>
                 </div>
-                <button type="button" class="add-example" @click="addMessageExample">
+                <RoundedButton variant="outline" block @click="addMessageExample">
                   <font-awesome-icon icon="fa-solid fa-plus" /> 添加对话案例
-                </button>
+                </RoundedButton>
               </div>
             </div>
 
@@ -225,19 +218,26 @@
                   :key="index"
                   class="example-item"
                 >
-                  <textarea
+                  <SimpleTextarea
                     v-model="formData.startWith[index]"
-                    class="simple-textarea"
                     placeholder="输入开场白..."
+                    :aria-label="`开场白 ${index + 1}`"
                     rows="2"
-                  ></textarea>
-                  <button type="button" class="remove-example" @click="removeStartWith(index)">
+                  />
+                  <RoundedButton
+                    class="remove-example"
+                    variant="danger"
+                    size="small"
+                    icon-only
+                    aria-label="删除开场白"
+                    @click="removeStartWith(index)"
+                  >
                     ×
-                  </button>
+                  </RoundedButton>
                 </div>
-                <button type="button" class="add-example" @click="addStartWith">
+                <RoundedButton variant="outline" block @click="addStartWith">
                   <font-awesome-icon icon="fa-solid fa-plus" /> 添加开场白
-                </button>
+                </RoundedButton>
               </div>
             </div>
           </div>
@@ -299,16 +299,12 @@
                     <label for="voicePreset">语音预设</label>
                     <div class="description">从预设中选择一套语音配置</div>
                   </div>
-                  <select
+                  <SimpleSelect
                     id="voicePreset"
                     v-model="selectedPresetName"
-                    @change="applySelectedPreset"
-                  >
-                    <option value="">无预设（手动配置）</option>
-                    <option v-for="preset in presets" :key="preset.name" :value="preset.name">
-                      {{ preset.name }}
-                    </option>
-                  </select>
+                    :options="presetOptions"
+                    @update:model-value="applySelectedPreset"
+                  />
                 </div>
                 <div class="divider"></div>
                 <div class="setting-from">
@@ -316,11 +312,12 @@
                     <label for="genieModelDir">Genie‑TTS 模型目录</label>
                     <div class="description">填写核心所在机器上的 ONNX 角色目录</div>
                   </div>
-                  <input
+                  <SimpleInput
                     id="genieModelDir"
                     v-model.trim="formData.gsvSetting.genieModelDir"
                     type="text"
                     placeholder="例如 女仆/models/onnx"
+                    update-on-input
                   />
                 </div>
 
@@ -331,22 +328,25 @@
                     <div class="description">用于合成语音的参考音频文件地址</div>
                   </div>
                   <div class="voice-file-picker">
-                    <input
+                    <SimpleInput
                       id="refAudioPath"
                       v-model="formData.gsvSetting.refAudioPath"
                       type="text"
                       placeholder="留空则使用默认助手的参考音频"
+                      update-on-input
                       @input="handleRefAudioPathInput"
                     />
-                    <button
+                    <RoundedButton
+                      variant="soft"
+                      size="small"
+                      icon-only
                       type="button"
-                      class="file-picker-btn"
                       title="选择参考音频文件"
                       aria-label="选择参考音频文件"
                       @click="triggerRefAudioSelect"
                     >
                       <font-awesome-icon icon="fa-solid fa-folder-open" />
-                    </button>
+                    </RoundedButton>
                     <input
                       ref="refAudioInput"
                       type="file"
@@ -363,11 +363,12 @@
                     <label for="promptText">参考文本</label>
                     <div class="description">对应参考音频的文本</div>
                   </div>
-                  <input
+                  <SimpleInput
                     id="promptText"
                     v-model="formData.gsvSetting.promptText"
                     type="text"
                     placeholder="留空则使用默认助手的参考文本"
+                    update-on-input
                   />
                 </div>
                 <div class="divider"></div>
@@ -376,11 +377,11 @@
                     <label for="textLang">输出语音语言</label>
                     <div class="description">设置助手的语音输出语言</div>
                   </div>
-                  <select id="textLang" v-model="formData.gsvSetting.textLang" default-value="zh">
-                    <option value="zh">中文</option>
-                    <option value="en">英文</option>
-                    <option value="ja">日文</option>
-                  </select>
+                  <SimpleSelect
+                    id="textLang"
+                    v-model="formData.gsvSetting.textLang"
+                    :options="voiceLanguages"
+                  />
                 </div>
                 <div class="divider"></div>
                 <div class="setting-from">
@@ -388,15 +389,11 @@
                     <label for="refTextLang">参考语音语言</label>
                     <div class="description">设置语音合成的参考语音的语言</div>
                   </div>
-                  <select
+                  <SimpleSelect
                     id="refTextLang"
                     v-model="formData.gsvSetting.promptLang"
-                    default-value="zh"
-                  >
-                    <option value="zh">中文</option>
-                    <option value="en">英文</option>
-                    <option value="ja">日文</option>
-                  </select>
+                    :options="voiceLanguages"
+                  />
                 </div>
               </div>
             </div>
@@ -408,30 +405,30 @@
               <div class="asset-upload-section">
                 <div class="asset-item">
                   <div class="upload-container">
-                    <div
-                      v-if="
-                        assistantAssets.characterImages &&
-                        assistantAssets.characterImages.length > 0
-                      "
-                      class="asset-preview-list"
-                    >
-                      <div v-if="assistantAssets.characterImages" class="image-preview-item">
-                        <img class="image-preview" :src="characterPreview" alt="角色立绘" />
+                    <div v-if="assistantAssets.characterImages" class="image-preview-item">
+                      <img class="image-preview" :src="characterPreview" alt="角色立绘" />
 
-                        <button type="button" class="remove-asset" @click="removeCharacterImage()">
-                          ×
-                        </button>
-                      </div>
+                      <RoundedButton
+                        class="remove-asset"
+                        variant="danger"
+                        size="small"
+                        icon-only
+                        aria-label="移除角色立绘"
+                        @click="removeCharacterImage"
+                      >
+                        ×
+                      </RoundedButton>
                     </div>
-                    <button
+                    <RoundedButton
                       v-else
-                      type="button"
+                      variant="outline"
+                      block
                       class="upload-placeholder"
                       @click="triggerCharacterImageUpload"
                     >
                       <font-awesome-icon icon="fa-solid fa-image" />
                       <div>选择立绘图片</div>
-                    </button>
+                    </RoundedButton>
                     <input
                       id="characterImages"
                       ref="characterImageInput"
@@ -481,20 +478,28 @@
                         </div>
                         <span class="progress-text">{{ live2dModelInfo.progress }}%</span>
                       </div>
-                      <button type="button" class="remove-asset" @click="removeLive2dModel">
+                      <RoundedButton
+                        class="remove-asset"
+                        variant="danger"
+                        size="small"
+                        icon-only
+                        aria-label="移除 Live2D 模型"
+                        @click="removeLive2dModel"
+                      >
                         ×
-                      </button>
+                      </RoundedButton>
                     </div>
 
-                    <button
+                    <RoundedButton
                       v-else
-                      type="button"
+                      variant="outline"
+                      block
                       class="upload-placeholder"
                       @click="triggerLive2dModelUpload"
                     >
                       <font-awesome-icon icon="fa-solid fa-box" />
                       <div>选择 Live2D 模型</div>
-                    </button>
+                    </RoundedButton>
                     <input
                       id="live2dModel"
                       ref="live2dModelInput"
@@ -514,12 +519,17 @@
     <ConfirmDialog
       v-model="confirmExit"
       title="放弃未保存的修改？"
+      variant="danger"
       message="继续后，本次填写的内容和选择的文件将被丢弃。"
       @confirm="discard"
     />
   </section>
 </template>
 <script setup lang="ts">
+import RoundedButton from '../components/RoundedButton.vue'
+import SimpleInput from '../components/SimpleInput.vue'
+import SimpleSelect from '../components/SimpleSelect.vue'
+import SimpleTextarea from '../components/SimpleTextarea.vue'
 import { computed, ref, watch, onMounted, nextTick, onUnmounted } from 'vue'
 import { onBeforeRouteUpdate, onBeforeRouteLeave, useRouter } from 'vue-router'
 import type { NavigationGuard } from 'vue-router'
@@ -597,6 +607,15 @@ const live2dModelInfo = ref({
 // 预设资源列表
 const presets = ref<VoicePreset[]>([])
 const selectedPresetName = ref('')
+const presetOptions = computed(() => [
+  { value: '', label: '无预设（手动配置）' },
+  ...presets.value.map(({ name }) => ({ value: name, label: name }))
+])
+const voiceLanguages = [
+  { value: 'zh', label: '中文' },
+  { value: 'en', label: '英文' },
+  { value: 'ja', label: '日文' }
+]
 
 /**
  * 创建一个空的助手信息对象
@@ -1583,10 +1602,10 @@ const fetchPresets = async (): Promise<void> => {
 }
 
 // 应用选中的预设到语音配置
-const applySelectedPreset = (): void => {
-  if (!selectedPresetName.value) return
+const applySelectedPreset = (name: string): void => {
+  if (!name) return
 
-  const preset = presets.value.find((p) => p.name === selectedPresetName.value)
+  const preset = presets.value.find((p) => p.name === name)
   if (!preset) return
 
   formData.value.gsvSetting.genieModelDir = preset.files.genieModelDir ?? ''
@@ -1615,25 +1634,24 @@ h2,
 h4 {
   margin: 0;
 }
-button {
+button:not(.app-button) {
   font: inherit;
   cursor: pointer;
   border: none;
   background: transparent;
   color: inherit;
 }
-button:disabled {
+button:not(.app-button):disabled {
   opacity: 0.6;
   cursor: default;
 }
-button:focus-visible {
+button:not(.app-button):focus-visible {
   outline: 2px solid #ae5682;
   outline-offset: -2px;
 }
 .editor-header,
 .actions,
-.actions button,
-.editor-paper header,
+.editor-paper > header,
 .tab-btn,
 .setting-from,
 .voice-file-picker,
@@ -1643,60 +1661,22 @@ button:focus-visible {
   gap: 10px;
 }
 .editor-header,
-.editor-paper header,
+.editor-paper > header,
 .setting-from {
   justify-content: space-between;
-}
-.actions button {
-  background: #fff;
-  border: 1px solid #efdee8;
-  border-radius: 22px;
-  padding: 9px 17px;
-  font-weight: 600;
-  color: #65566d;
-  gap: 6px;
-}
-.actions button:hover {
-  background: #fff5fa;
-  color: #bd416b;
-}
-.actions .import {
-  background: none;
-  border-color: transparent;
-  font-weight: 500;
-}
-.import svg {
-  color: #d86790;
-}
-.actions .submit-btn {
-  background: #f76e98;
-  color: white;
-  border-color: transparent;
-}
-.actions .submit-btn:hover {
-  background: #e9608b;
-  color: white;
 }
 .workspace-grid {
   display: grid;
   grid-template-columns: clamp(220px, 21vw, 335px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: clamp(14px, 1.45vw, 26px);
 }
 .editor-side,
 .editor-paper {
-  border-radius: 22px;
-  border: 1px solid var(--glass-line, var(--line));
-  background: var(--sheet, white);
-  backdrop-filter: var(--glass-filter, none);
   overflow: hidden;
-  box-shadow: var(--glass-shadow, 0 5px 20px #9b688512);
   min-height: 0;
 }
-.workspace-grid {
-  grid-template-rows: minmax(0, 1fr);
-}
 .editor-side {
-  background: var(--veil, white);
   text-align: center;
   overflow: auto;
   padding: clamp(12px, 2.8vh, 36px) 16px;
@@ -1744,8 +1724,10 @@ button:focus-visible {
 .remove-example,
 .remove-asset {
   position: absolute;
-  right: 2px;
-  top: 2px;
+  inset-block-start: 2px;
+  inset-inline-end: 2px;
+}
+.remove-avatar {
   width: 26px;
   height: 26px;
   border-radius: 50%;
@@ -1777,6 +1759,7 @@ button:focus-visible {
   padding: 0 12%;
   height: clamp(39px, 6.1vh, 64px);
   gap: 14px;
+  font-family: 'SanJiFangYuanFont' !important;
 }
 .tab-btn svg {
   width: 18px;
@@ -1803,25 +1786,34 @@ button:focus-visible {
   grid-template-rows: auto minmax(0, 1fr);
   --inset: clamp(18px, 2.3vw, 40px);
 }
-.editor-paper header {
-  padding: clamp(12px, 2vh, 24px) var(--inset);
+.editor-paper > header,
+#assistant-form {
+  padding-inline: var(--inset);
+  scrollbar-gutter: stable;
+}
+.editor-paper > header {
+  overflow: hidden;
+  padding-block: clamp(12px, 2vh, 24px);
   border-bottom: 1px solid var(--line);
 }
 h2 {
   font-size: clamp(18px, 1.4vw, 24px);
 }
-small {
+.editor-paper > header small {
   color: #b0567d;
 }
+.editor-paper > header small,
+.description,
+.asset-item > label {
+  font-family: 'SanJiFangYuanFont';
+}
 #assistant-form {
-  padding: clamp(14px, 2.5vh, 32px) var(--inset) 48px;
+  padding-block: clamp(14px, 2.5vh, 32px) 48px;
   overflow: auto;
-  scrollbar-gutter: stable;
 }
 .basic,
 .dialogue,
 .fields,
-.form-group,
 .message-examples {
   display: grid;
   gap: clamp(14px, 2.1vh, 24px);
@@ -1831,51 +1823,17 @@ small {
   column-gap: 22px;
 }
 .form-group {
+  display: grid;
   gap: 7px;
   min-width: 0;
 }
-.form-group label:has(+ input:required:not(:disabled))::after {
-  content: ' *';
-  color: #df658c;
+#assistant-form :is(label, h4) {
+  font-family: 'SanJiFangYuanFont';
 }
 .form-group label,
 h4,
 .title label {
   font-weight: 600;
-}
-input,
-select,
-textarea {
-  min-width: 0;
-  width: 100%;
-  border: 1px solid #ede6ef;
-  border-radius: 12px;
-  background: #fcfafd;
-  color: #554a5e;
-  font: inherit;
-  padding: 9px 13px;
-  user-select: text;
-}
-textarea {
-  resize: vertical;
-  display: block;
-  line-height: 1.7;
-}
-input:disabled {
-  color: #918698;
-  background: #f6f3f7;
-}
-input:focus,
-textarea:focus,
-select:focus {
-  outline: none;
-  border-color: #f387ad;
-  background: white;
-  box-shadow: 0 0 0 3px #ffedf5;
-}
-input::placeholder,
-textarea::placeholder {
-  color: #a59baa;
 }
 .example-item,
 .image-preview-item,
@@ -1883,20 +1841,8 @@ textarea::placeholder {
 .voice-file-picker {
   position: relative;
 }
-.example-item textarea {
-  padding-right: 40px;
-}
-.add-example,
-.upload-placeholder {
-  border: 1.5px dashed #eec5d7;
-  color: #c55c84;
-  background: #fff9fc;
-  border-radius: 12px;
-  padding: 12px;
-}
-.add-example:hover,
-.upload-placeholder:hover {
-  background: #ffedf5;
+.example-item :deep(textarea) {
+  padding-inline-end: 40px;
 }
 .settings-section + .settings-section {
   margin-top: 24px;
@@ -1913,10 +1859,12 @@ h4 {
 .setting-from {
   padding: 14px 0;
 }
-.setting-from > input,
-.setting-from select,
+.setting-from > :is(.input-field, .select-field, .voice-file-picker) {
+  flex: 0 1 48%;
+  min-width: 0;
+}
 .voice-file-picker {
-  width: 48%;
+  gap: 6px;
 }
 .description,
 .asset-item > label {
@@ -1926,9 +1874,6 @@ h4 {
 .divider {
   height: 1px;
   background: var(--line);
-}
-.voice-file-picker .file-picker-btn {
-  color: #cb6388;
 }
 .upload-placeholder {
   width: 100%;
@@ -1981,10 +1926,6 @@ h4 {
   .editor-side nav {
     padding-top: 10px;
     gap: 3px;
-  }
-  input,
-  textarea {
-    padding-block: 6px;
   }
   .basic,
   .fields {

@@ -1,0 +1,200 @@
+<svg id="plugins" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 280" fill="none" stroke-linecap="round" stroke-linejoin="round">
+  <!-- 默认显示小组件插画，#plugins 复用角色并切换到等待场景。 -->
+  <style>
+    .plugin, :target .widget { display: none; }
+    :target .plugin { display: inline; }
+  </style>
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#eadfff"/>
+      <stop offset="1" stop-color="#ffe5ed"/>
+    </linearGradient>
+    <linearGradient id="hair" x2="0" y2="1">
+      <stop stop-color="#eeeefa"/>
+      <stop offset=".52" stop-color="#dddff3"/>
+      <stop offset="1" stop-color="#c6c9ed"/>
+    </linearGradient>
+    <linearGradient id="ear" x2=".3" y2="1">
+      <stop stop-color="#fff5f7"/>
+      <stop offset="1" stop-color="#ffafc3"/>
+    </linearGradient>
+    <linearGradient id="iris" x2="0" y2="1">
+      <stop stop-color="#350e27"/>
+      <stop offset=".44" stop-color="#881738"/>
+      <stop offset=".75" stop-color="#ee527f"/>
+      <stop offset="1" stop-color="#ffb1d1"/>
+    </linearGradient>
+    <linearGradient id="cover" x2="0" y2="1">
+      <stop stop-color="#b596ea"/>
+      <stop offset="1" stop-color="#8866bf"/>
+    </linearGradient>
+    <path id="spark" d="M0-12Q1-2 10 0Q1 1 0 12Q-1 1-10 0Q-1-2 0-12Z"/>
+    <path id="star" d="M-2-11Q0-15 2-11L5-5 12-4Q15-3 12 0L7 5 8 12Q8 15 5 13L0 10-6 13Q-9 15-8 11L-7 5-12 0Q-15-3-12-4L-5-5Z"/>
+
+    <!-- 两侧的长卷发 -->
+    <g id="lock">
+      <path d="M94 127C95 180 52 183 62 223Q56 221 54 214C54 235 71 245 92 245L132 231 123 141Z" fill="url(#hair)" stroke="#63688d" stroke-width="1.9"/>
+      <path d="M94 159C83 182 62 193 64 218C70 202 85 199 97 179L92 200Q106 193 108 180L109 217Q126 209 123 173Z" fill="#faf9ff"/>
+      <path d="M102 167C102 186 67 211 87 237C78 212 112 200 112 174L112 220L126 211V158Z" fill="#aeb5e3"/>
+      <path d="M104 172C100 194 65 213 90 241M113 196Q115 209 111 220" stroke="#73799f" stroke-width="1.4"/>
+    </g>
+    <g id="ribbon">
+      <path d="M157 65Q107 57 95 16Q146 25 157 65Z" fill="url(#ear)" stroke="#a63e62" stroke-width="1.8"/>
+      <path d="M97 17Q130 28 151 61L156 64Q145 26 97 17Z" fill="#fff" stroke="#cd6d88" stroke-width=".9"/>
+      <path d="M158 64Q145 55 131 57Q129 61 132 66Q129 72 133 77Q148 76 158 68Z" fill="#ff91aa" stroke="#a72c54" stroke-width="1.8"/>
+      <path d="M134 60Q143 59 152 64" stroke="#ffbfcd" stroke-width="2"/>
+      <path d="M149 66Q153 65 157 67" stroke="#b54162" stroke-width="1.4"/>
+    </g>
+    <g id="eye">
+      <path d="M115 146Q115 130 132 132Q146 133 145 148Q145 162 131 162Q116 161 115 146Z" fill="white"/>
+      <ellipse cx="131" cy="146" rx="12.2" ry="15" fill="url(#iris)"/>
+      <path d="M124 159C124 152 138 152 138 159Q131 164 124 159Z" fill="#ffc5da"/>
+      <path d="M131 155C129 153 123 149 124 145C124 141 129 140 131 143C133 140 138 141 138 145C139 149 133 153 131 155Z" fill="#c33e63"/>
+      <path d="M115 152C110 142 115 133 122 131Q119 129 120 125Q122 129 126 130Q140 127 146 140C134 131 117 135 115 152Z" fill="#281427"/>
+      <path d="M116 138Q112 136 112 132Q115 135 120 134M116 140Q112 140 110 137L117 137" fill="#281427"/>
+      <path d="M119 136Q125 130 137 133Q126 133 119 136Z" fill="#882843"/>
+    </g>
+    <g id="glints" fill="white">
+      <circle cx="123.5" cy="143" r="3.3"/>
+      <circle cx="137.5" cy="139.5" r="1.65" fill="#ffeb99"/>
+      <circle cx="139" cy="154" r="1.3"/>
+    </g>
+    <!-- 袖口在书后，手指从两侧绕到封面上 -->
+    <g id="sleeve">
+      <path d="M120 202C103 196 81 211 76 229Q71 245 87 250L110 233Z" fill="#fff8f5" stroke="#ad536d" stroke-width="1.8"/>
+      <path d="M76 233Q80 224 92 224L100 241L87 252Q74 250 76 233Z" fill="#ff91aa" stroke="#ad536d" stroke-width="1.8"/>
+      <path d="M79 239Q81 232 91 230" stroke="#fff" stroke-width="2"/>
+    </g>
+    <g id="fingers">
+      <path d="M91 240L102 233C108 230 112 237 108 240C115 241 114 247 110 249Q112 255 105 257H97Z" fill="#60397a" opacity=".32"/>
+      <path d="M82 244C82 238 90 235 99 231C104 229 108 234 104 238C111 236 113 243 107 246C111 248 109 253 104 253C105 258 99 260 93 258Q83 255 82 244Z" fill="#fff2e2" stroke="#b95660" stroke-width="1.8"/>
+      <path d="M83 243Q89 257 104 254Q103 259 94 257Q84 255 83 243Z" fill="#ffccbc"/>
+      <path d="M104 238L96 241M107 246L99 248M104 253L99 254" stroke="#cc7369" stroke-width="1.5"/>
+    </g>
+  </defs>
+
+  <!-- 星轨与场景装饰 -->
+  <ellipse cx="160" cy="261" rx="111" ry="9" fill="#d7c4ec" opacity=".48"/>
+  <circle cx="160" cy="142" r="117" fill="url(#sky)"/>
+  <circle cx="160" cy="142" r="109" stroke="#fff" stroke-width="2" stroke-dasharray="2 6"/>
+  <ellipse cx="160" cy="147" rx="148" ry="55" transform="rotate(-19 160 147)" stroke="#d2b7f1" stroke-width="2" stroke-dasharray="4 6"/>
+  <g class="widget">
+    <g transform="translate(50 114) rotate(-14)">
+      <circle r="25" fill="#fda4bf" stroke="#fff" stroke-width="4"/>
+      <circle r="17.5" fill="#fff9f8"/>
+      <path d="M0-11V0L8 5" stroke="#a04b78" stroke-width="3.5"/>
+      <circle r="2.7" fill="#ec6a9d"/>
+    </g>
+    <g transform="translate(267 119) rotate(12)">
+      <path d="M5-23V-28M20-16L24-20M25-3H30M-9-17L-13-21" stroke="#ffb447" stroke-width="3.5"/>
+      <circle cx="5" cy="-3" r="14" fill="#ffd475" stroke="#fff" stroke-width="3"/>
+      <path d="M-20 19C-33 19-35 2-23 0C-20-15 2-15 5-1C13-4 23 1 23 9Q23 19 13 19Z" fill="#a2d9ff" stroke="#fff" stroke-width="4"/>
+      <path d="M-19 3Q-17-3-12-4" stroke="#eafaff" stroke-width="3"/>
+    </g>
+  </g>
+  <g class="plugin">
+    <!-- 沙漏与等待气泡 -->
+    <g transform="translate(51 119) rotate(-14)">
+      <path d="M-16-18Q-16-6-5 0Q-16 6-16 18H16Q16 6 5 0Q16-6 16-18Z" fill="#fff" stroke="#91b8e4" stroke-width="2.4"/>
+      <path d="M-11-12H11Q9-7 0-2Q-9-7-11-12ZM-12 16Q0 4 12 16Z" fill="#ffc55f"/>
+      <path d="M0-3V5" stroke="#ffc55f" stroke-width="2" stroke-dasharray="2 3"/>
+      <rect x="-20" y="-23" width="40" height="8" rx="4" fill="#a4cfff" stroke="white" stroke-width="2"/>
+      <rect x="-20" y="15" width="40" height="8" rx="4" fill="#a4cfff" stroke="white" stroke-width="2"/>
+    </g>
+    <g transform="translate(265 105) rotate(8)">
+      <path d="M-13-19H13A19 19 0 0 1 13 19H-5Q-12 26-23 27L-19 18A19 19 0 0 1-13-19Z" fill="#fff" stroke="#f7b2cc" stroke-width="2.5"/>
+      <circle cx="-13" r="4" fill="#ff91ae"/>
+      <circle r="4" fill="#ffb9a6"/>
+      <circle cx="13" r="4" fill="#c0a3f5"/>
+    </g>
+  </g>
+  <g stroke="#fff" stroke-width="2.8" fill="#ffd56c">
+    <use href="#star" transform="translate(255 51) rotate(15)"/>
+    <use href="#star" transform="translate(40 195) rotate(-18) scale(.88)"/>
+  </g>
+  <use href="#spark" transform="translate(64 56) scale(1.15)" fill="#ff9ebb"/>
+  <use href="#spark" transform="translate(279 185) scale(1.3)" fill="#bc99ef"/>
+  <use href="#spark" transform="translate(28 161) scale(.62)" fill="#ffbb57"/>
+  <circle cx="39" cy="73" r="3.5" fill="#c7adf8"/>
+  <circle cx="285" cy="66" r="4" fill="#ffacc7"/>
+  <circle cx="294" cy="155" r="3.5" fill="#98cffe"/>
+  <circle cx="278" cy="222" r="4" fill="#ffb2c6"/>
+
+  <!-- 长发与粉色水手领 -->
+  <path d="M96 130H226L211 233H113Z" fill="#b0b5e1"/>
+  <use href="#lock"/>
+  <use href="#lock" transform="translate(320) scale(-1 1)"/>
+  <path class="plugin" d="M119 202Q94 204 86 233Q98 259 158 259T227 238Q218 207 198 202Z" fill="#fff8f5" stroke="#ad536d" stroke-width="1.8"/>
+  <path d="M112 223L117 203Q119 197 149 192V179H171V192Q201 197 203 203L208 223Z" fill="#fff5ec" stroke="#b54b64" stroke-width="1.8"/>
+  <path d="M149 181H171V192L177 194Q161 208 143 194L149 192Z" fill="#f6b8ac"/>
+  <path d="M144 204Q160 199 176 204L160 216Z" fill="#fff" stroke="#c94969" stroke-width="1.4"/>
+  <path d="M118 202Q126 196 145 191Q149 206 160 217Q171 206 175 191Q194 196 202 202L181 224H139Z" fill="#ff91aa" stroke="#a82d56" stroke-width="1.8"/>
+  <path d="M127 199Q130 209 142 217M133 197Q136 207 148 217M193 199Q190 209 178 217M187 197Q184 207 172 217" stroke="#fff" stroke-width="2"/>
+  <use href="#sleeve"/>
+  <use class="widget" href="#sleeve" transform="translate(320) scale(-1 1)"/>
+
+  <!-- 轻轻歪头的 Q 版助手 -->
+  <g transform="rotate(-5 160 134)">
+    <path d="M108 108H212V147C212 174 189 187 160 187C131 187 108 174 108 147Z" fill="#fff3e4" stroke="#c64d50" stroke-width="2"/>
+    <path d="M109 142L115 131Q125 138 146 138L142 131Q148 137 159 138L156 134L165 139Q178 134 183 127L178 138Q197 137 205 130L211 144V102H109Z" fill="#f8c2b3"/>
+    <ellipse cx="125" cy="165" rx="13" ry="6" fill="#ffd9d3"/>
+    <ellipse cx="195" cy="165" rx="13" ry="6" fill="#ffd9d3"/>
+    <path d="M124 168L127 163M129 168L132 163M188 168L191 163M193 168L196 163" stroke="#ff7b8b" stroke-width="1.9"/>
+    <ellipse class="plugin" cx="160" cy="174" rx="3.7" ry="3.2" fill="#f79398" stroke="#aa4045" stroke-width="1.7"/>
+    <path class="widget" d="M154 172Q160 179 166 172" stroke="#aa4045" stroke-width="2.2"/>
+    <use href="#eye"/>
+    <use href="#eye" transform="translate(320) scale(-1 1)"/>
+    <use href="#glints"/>
+    <use href="#glints" x="58"/>
+
+    <!-- 刘海、侧发与菱形高光 -->
+    <path d="M88 127C85 86 114 50 160 50C206 50 235 86 232 127C231 146 233 153 239 157L230 154Q229 173 216 180L219 175Q213 182 203 181L207 177Q198 179 192 175Q198 174 203 165L194 165C208 158 211 142 208 127L201 133Q204 129 203 122Q199 132 178 134Q185 126 185 117Q178 130 165 136Q156 132 151 126L154 135Q140 131 135 117Q136 127 143 134Q122 133 117 122Q116 129 119 133L112 127C109 142 112 158 126 165L117 165Q122 174 128 175Q122 179 113 177L117 181Q107 182 101 175L104 180Q91 173 90 154L81 157C87 153 89 146 88 127Z" fill="url(#hair)" stroke="#565b7f" stroke-width="1.9"/>
+    <path d="M90 120Q90 97 102 80Q159 105 218 80Q230 97 230 120C191 92 129 92 90 120Z" fill="#faf9ff"/>
+    <path d="M90 112Q94 83 118 68L126 68Q102 87 90 112ZM105 101L114 90L115 102L106 114ZM207 101L211 91L221 100L217 114ZM192 100L194 94L201 100L199 107Z" fill="#fff" stroke="#aaadd6" stroke-width="1.4"/>
+    <circle cx="146" cy="101" r="5" fill="white" stroke="#aaadd6" stroke-width="1.4"/>
+    <circle cx="157" cy="101" r="2.7" fill="white" stroke="#aaadd6" stroke-width="1.2"/>
+    <path d="M112 127Q109 111 121 88Q111 112 113 128ZM117 122L119 109L118 124ZM135 117Q132 95 145 76Q134 95 136 119ZM185 117Q188 95 175 76Q186 95 184 119ZM203 122L201 109L202 124ZM208 127Q211 111 199 88Q209 112 207 128Z" fill="#676989"/>
+    <path d="M122 119Q130 114 139 117Q131 116 122 119M198 119Q190 114 181 117Q189 116 198 119" fill="#515579" stroke="#515579" stroke-width=".7"/>
+    <path d="M117 165Q114 163 112 161M113 177L109 174M203 165Q206 163 208 161M207 177L211 174" stroke="#71769e" stroke-width="1.1"/>
+    <use href="#ribbon"/>
+    <use href="#ribbon" transform="translate(320) scale(-1 1)"/>
+    <rect x="156" y="62" width="8" height="8" rx="2" fill="#ff93aa" stroke="#a72c54" stroke-width="1.8"/>
+  </g>
+
+  <g class="widget">
+    <!-- 翻开的魔法书与星形书扣 -->
+    <path d="M83 212Q126 198 160 218Q194 198 237 212L223 257Q194 253 169 265H151Q126 253 97 257Z" fill="url(#cover)" stroke="#685089" stroke-width="2.3"/>
+    <path d="M90 209Q123 194 160 215Q197 194 230 209L228 216Q191 208 160 225Q129 208 92 216Z" fill="#fff4d7" stroke="#b07970" stroke-width="1.8"/>
+    <path d="M100 218Q131 214 154 226V259Q127 249 101 251L92 227M220 218Q189 214 166 226V259Q193 249 219 251L228 227" stroke="#ffdf9a" stroke-width="1.7"/>
+    <path d="M152 222H168V264H152Z" fill="#745499" stroke="#684889" stroke-width="1.6"/>
+    <path d="M156 227H164M156 257H164" stroke="#ffdc87" stroke-width="2.5"/>
+    <path d="M114 254L108 268L117 265L122 271L128 255Z" fill="#ff92ad" stroke="#b34470" stroke-width="1.8"/>
+    <use href="#star" transform="translate(160 241) scale(.86)" fill="#ffce60" stroke="#fff3be" stroke-width="2"/>
+    <use href="#spark" transform="translate(129 234) scale(.85)" fill="#fff0b8"/>
+    <path d="M194 224C180 224 176 242 191 245Q200 246 203 236C192 241 186 229 194 224Z" fill="#fff0b8"/>
+    <circle cx="115" cy="241" r="2" fill="#ffe7a7"/>
+    <circle cx="142" cy="231" r="2" fill="#ffe7a7"/>
+    <circle cx="200" cy="228" r="2" fill="#ffe7a7"/>
+    <use href="#fingers"/>
+    <use href="#fingers" transform="translate(320) scale(-1 1)"/>
+  </g>
+
+  <g class="plugin">
+    <!-- 右侧手掌托着脸颊，袖口贴在手腕下方 -->
+    <path d="M185 223C183 206 191 195 209 196C234 202 237 254 213 256Q193 258 185 223Z" fill="#fff8f5" stroke="#ad536d" stroke-width="2"/>
+    <path d="M211 217Q207 235 217 243" stroke="#f5cbd4" stroke-width="2"/>
+    <path d="M192 200C188 191 177 190 176 177C175 171 180 169 183 175L186 177L189 167C190 162 196 162 196 167Q203 162 204 170Q211 169 209 178Q211 188 205 201Z" fill="#fff2e2" stroke="#b95660" stroke-width="1.9"/>
+    <path d="M196 167L194 174M204 170L201 177M186 177L185 181" stroke="#d57971" stroke-width="1.4"/>
+    <path d="M184 201Q194 191 212 195L217 210Q202 208 189 217Z" fill="#ff94ad" stroke="#ae3d60" stroke-width="1.9"/>
+    <path d="M188 207Q199 199 212 201" stroke="#fff" stroke-width="2.6"/>
+
+    <!-- 左臂抱着插件拼图 -->
+    <g transform="rotate(-9 134 234)">
+      <path d="M104 209Q104 203 110 203H127C131 203 126 198 127 193C129 179 151 182 149 195C149 199 145 203 149 203H165Q171 203 171 209V225C171 229 176 224 181 224C196 224 196 247 181 247C176 247 171 242 171 246V262Q171 268 165 268H149C145 268 150 262 150 258C150 243 126 243 126 258C126 263 131 268 127 268H110Q104 268 104 262Z" fill="url(#cover)" stroke="#75569e" stroke-width="2.4"/>
+      <path d="M110 224V212Q110 209 113 209H126M132 194Q132 190 137 189M152 209H164" stroke="#e6d8ff" stroke-width="3"/>
+      <use href="#star" transform="translate(139 229) rotate(14) scale(1.05)" fill="#ffcf65" stroke="#fff1b4" stroke-width="2"/>
+      <use href="#spark" transform="translate(159 242) scale(.54)" fill="#fff"/>
+    </g>
+    <use href="#fingers" transform="translate(-7 -30) scale(1.16 1.12)"/>
+  </g>
+</svg>

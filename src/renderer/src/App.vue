@@ -1,5 +1,5 @@
 <template>
-  <div class="app-shell" :style="{ '--theme-color': themeColor }">
+  <div class="app-shell">
     <router-view v-slot="{ Component, route }">
       <Transition name="route-fade" mode="default" appear>
         <div :key="route.path" class="route-screen">
@@ -13,23 +13,19 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { watchEffect } from 'vue'
 import { useConfigStore } from './stores/useConfigStore'
+import { applyThemeToDocument, resolveTheme } from './theme/themes'
 import Notification from './components/Notification.vue'
 import ClickEffectLayer from './components/ClickEffectLayer.vue'
 const configStore = useConfigStore()
-const themeColor = computed(() => {
-  const color = configStore.config.themeColor
-  return /^#[0-9a-f]{6}$/i.test(color) ? color : '#fb7299'
+watchEffect(() => {
+  applyThemeToDocument(resolveTheme(configStore.config.themeColor))
 })
 </script>
 
 <style scoped>
 .app-shell {
-  --theme-color-light: color-mix(in srgb, var(--theme-color) 65%, white);
-  --theme-color-dark: color-mix(in srgb, var(--theme-color) 80%, black);
-  --theme-color-shadow: color-mix(in srgb, var(--theme-color) 50%, transparent);
-
   position: relative;
   width: 100vw;
   height: 100vh;

@@ -8,6 +8,7 @@ import { registerHandle } from '../utils/registerIpcHandler'
 import { windowRegistry } from '../windows'
 
 import { AppConfig, AppSettings, AssistantConfigSettings } from '@shared/types/appConfig'
+import { DEFAULT_THEME, normalizeThemeColor } from '@shared/theme'
 import { resolveAppDataDir } from '../utils/pathResolve'
 
 // 配置项的默认值按命名空间分组定义，最后再合并为扁平 schema：
@@ -18,7 +19,7 @@ const appSchema: Schema<AppSettings> = {
   autoUpdate: { type: 'boolean', default: true },
   debugMode: { type: 'boolean', default: false },
   silentMode: { type: 'boolean', default: false },
-  themeColor: { type: 'string', default: '#fb7299' }
+  themeColor: { type: 'string', default: DEFAULT_THEME.color }
 }
 
 const assistantSchema: Schema<AssistantConfigSettings> = {
@@ -48,6 +49,11 @@ const store = new Store({
   schema,
   cwd: appDataDir
 })
+
+// 归一化旧版本保存的主题色：自定义取色已下线，无法识别的值回退默认主题
+const storedThemeColor = store.get('themeColor')
+const themeColor = normalizeThemeColor(storedThemeColor)
+if (storedThemeColor !== themeColor) store.set('themeColor', themeColor)
 
 function getConfig<K extends keyof AppConfig>(key: K): AppConfig[K] {
   return store.get(key) as AppConfig[K]
@@ -119,7 +125,7 @@ function setupConfigIPC(): void {
     return key ? store.get(key) : store.store
   })
   registerHandle(CHANNELS.CONFIG_SET, (_, key, value) => {
-    store.set(key, value)
+    store.set(key, key === 'themeColor' ? normalizeThemeColor(value) : value)
   })
 
   // 保留原有的开机启动逻辑

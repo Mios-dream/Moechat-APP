@@ -2,7 +2,7 @@
   <div class="settings-view">
     <PageHeading title="设置" description="调整外观、桌宠偏好与模型服务" />
     <div class="settings-workspace">
-      <nav class="settings-nav" aria-label="设置目录">
+      <nav class="settings-nav glass-surface glass-surface--muted" aria-label="设置目录">
         <div v-for="group in groups" :key="group.label" class="settings-group">
           <h2><FontAwesomeIcon :icon="faStar" />{{ group.label }}</h2>
           <button
@@ -21,7 +21,7 @@
           </button>
         </div>
       </nav>
-      <section class="settings-editor" aria-labelledby="settings-heading">
+      <section class="settings-editor glass-surface" aria-labelledby="settings-heading">
         <header class="settings-toolbar">
           <h2 id="settings-heading">{{ section.label }}</h2>
           <template v-if="advanced && serverConfigDraft">
@@ -36,7 +36,7 @@
                 撤销更改
               </RoundedButton>
               <RoundedButton
-                class="primary"
+                variant="primary"
                 :disabled="!hasRuntimeChanges || isSavingServerConfig"
                 @click="saveRuntimeConfig"
               >
@@ -75,48 +75,33 @@
                 />
               </div>
             </section>
-            <section class="appearance">
-              <h3><label for="settings-theme-color">主题色</label></h3>
-              <div class="theme-preview" :style="{ '--preview': preview.value }">
+            <section class="appearance" aria-labelledby="settings-theme-heading">
+              <h3 id="settings-theme-heading">主题色</h3>
+              <div class="theme-preview" :style="{ '--preview': preview.color }">
                 <div class="theme-caption">
                   <strong>{{ preview.label }}</strong>
-                  <code>{{ preview.value.toUpperCase() }}</code>
                 </div>
-                <img src="../assets/images/助手Q版.png" alt="" />
+                <img :src="preview.mascot" alt="" />
                 <FontAwesomeIcon :icon="faStar" class="star" aria-hidden="true" />
               </div>
-              <div class="theme-color">
+              <div class="theme-options" role="group" aria-labelledby="settings-theme-heading">
                 <button
-                  v-for="color in themeColors"
-                  :key="color.value"
+                  v-for="theme in themePresets"
+                  :key="theme.id"
                   type="button"
-                  :title="color.label"
-                  :aria-label="color.label"
-                  :aria-pressed="color.value === config.themeColor?.toLowerCase()"
-                  :style="{ backgroundColor: color.value }"
-                  @mouseenter="hoverColor = color"
-                  @mouseleave="hoverColor = null"
-                  @focus="hoverColor = color"
-                  @blur="hoverColor = null"
-                  @click="change('themeColor', color.value)"
+                  class="theme-option"
+                  :aria-pressed="theme.id === currentTheme.id"
+                  @mouseenter="hoverTheme = theme"
+                  @mouseleave="hoverTheme = null"
+                  @focus="hoverTheme = theme"
+                  @blur="hoverTheme = null"
+                  @click="change('themeColor', theme.color)"
                 >
-                  <FontAwesomeIcon
-                    v-if="color.value === config.themeColor?.toLowerCase()"
-                    :icon="faCheck"
-                  />
+                  <span class="theme-swatch" :style="{ backgroundColor: theme.color }">
+                    <FontAwesomeIcon v-if="theme.id === currentTheme.id" :icon="faCheck" />
+                  </span>
+                  {{ theme.label }}
                 </button>
-                <label class="custom-color">
-                  <FontAwesomeIcon :icon="faEyeDropper" />
-                  自定义
-                  <input
-                    id="settings-theme-color"
-                    type="color"
-                    title="自定义主题色"
-                    aria-label="自定义主题色"
-                    :value="config.themeColor || '#fb7299'"
-                    @change="change('themeColor', ($event.target as HTMLInputElement).value)"
-                  />
-                </label>
               </div>
             </section>
           </div>
@@ -142,7 +127,7 @@
               <strong>MoeChat</strong>
               <span v-if="currentVersion">v{{ currentVersion }}</span>
               <RoundedButton
-                class="primary"
+                variant="primary"
                 :disabled="isCheckingUpdate"
                 @click="checkForUpdatesAndConfirm"
               >
@@ -180,8 +165,8 @@
         <p>离开后将无法恢复未保存的内容。</p>
         <form method="dialog" class="settings-actions">
           <RoundedButton type="submit" value="cancel">继续编辑</RoundedButton>
-          <RoundedButton type="submit" value="discard">放弃修改</RoundedButton>
-          <RoundedButton type="submit" value="save" class="primary">保存并离开</RoundedButton>
+          <RoundedButton type="submit" value="discard" variant="danger">放弃修改</RoundedButton>
+          <RoundedButton type="submit" value="save" variant="primary">保存并离开</RoundedButton>
         </form>
       </dialog>
     </div>
@@ -204,7 +189,6 @@ import { faStar } from '@fortawesome/free-solid-svg-icons/faStar'
 import { faRocket } from '@fortawesome/free-solid-svg-icons/faRocket'
 import { faCloudArrowDown } from '@fortawesome/free-solid-svg-icons/faCloudArrowDown'
 import { faMoon } from '@fortawesome/free-solid-svg-icons/faMoon'
-import { faEyeDropper } from '@fortawesome/free-solid-svg-icons/faEyeDropper'
 import { faCode } from '@fortawesome/free-solid-svg-icons/faCode'
 import { faSliders } from '@fortawesome/free-solid-svg-icons/faSliders'
 import { faBookOpen } from '@fortawesome/free-solid-svg-icons/faBookOpen'
@@ -223,6 +207,8 @@ import ToggleSwitch from '../components/ToggleSwitch.vue'
 import UpdateModal from '../components/UpdateDialog.vue'
 import RuntimeSettingsPanel from '../components/main/RuntimeSettingsPanel.vue'
 import { useConfigStore } from '../stores/useConfigStore'
+import { themePresets, resolveTheme } from '../theme/themes'
+import type { ThemePreset } from '../theme/themes'
 import { NotificationService } from '../services/NotificationService'
 import { changedServerConfig, normalizeServerConfig } from '../types/serverConfig'
 import type { ServerConfig } from '../types/serverConfig'
@@ -257,23 +243,6 @@ const section = computed(
 const advanced = computed(() => groups[1].items.some((item) => item.id === section.value.id))
 const scrollArea = ref<HTMLElement | null>(null)
 
-const themeColors = [
-  { label: '默认粉', value: '#fb7299' },
-  { label: '杏橙', value: '#ee9155' },
-  { label: '薄荷绿', value: '#3bb298' },
-  { label: '晴空蓝', value: '#599beb' },
-  { label: '薰衣草紫', value: '#9977db' }
-]
-
-const hoverColor = ref<(typeof themeColors)[number] | null>(null)
-const preview = computed(() => {
-  const selected = config.value.themeColor?.toLowerCase() || '#fb7299'
-  return (
-    hoverColor.value ??
-    themeColors.find((color) => color.value === selected) ?? { label: '自定义', value: selected }
-  )
-})
-
 const startupOptions = [
   {
     key: 'autoStartOnBoot',
@@ -300,6 +269,10 @@ const startupOptions = [
 
 const configStore = useConfigStore()
 const { config } = storeToRefs(configStore)
+
+const hoverTheme = ref<ThemePreset | null>(null)
+const currentTheme = computed(() => resolveTheme(config.value.themeColor))
+const preview = computed(() => hoverTheme.value ?? currentTheme.value)
 
 const isChangingAutoStart = ref(false)
 const isCheckingUpdate = ref(false)
@@ -365,7 +338,7 @@ function selectSection(id: SectionId): void {
 watch(
   section,
   () => {
-    hoverColor.value = null
+    hoverTheme.value = null
     scrollArea.value?.scrollTo(0, 0)
     if (advanced.value && !serverConfigDraft.value && !isLoadingServerConfig.value) {
       void loadRuntimeConfig()
@@ -530,17 +503,11 @@ function change<K extends keyof typeof config.value>(
   grid-template-columns: clamp(210px, 18vw, 266px) minmax(0, 1fr);
   gap: clamp(14px, 1.5vw, 26px);
   grid-template-rows: minmax(0, 1fr);
-  max-height: 720px;
 }
 
 .settings-nav,
 .settings-editor {
   overflow: hidden;
-  border: 1px solid var(--glass-line, #f0e8f0);
-  border-radius: 22px;
-  background: var(--sheet, white);
-  backdrop-filter: var(--glass-filter, none);
-  box-shadow: var(--glass-shadow, 0 7px 24px rgb(90 61 107 / 5%));
 }
 
 dialog {
@@ -563,7 +530,6 @@ dialog p {
 }
 
 .settings-nav {
-  background: var(--veil, white);
   display: flex;
   flex-direction: column;
   gap: clamp(14px, 3vh, 32px);
@@ -602,6 +568,7 @@ dialog p {
   font-weight: 500;
   cursor: pointer;
   transition: background 0.16s;
+  font-family: 'SanJiFangYuanFont';
 }
 .settings-group button:hover {
   background: #f8f7fb;
@@ -644,8 +611,7 @@ dialog p {
 .settings-toolbar,
 .settings-row,
 .settings-status,
-.settings-actions,
-.theme-color {
+.settings-actions {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -667,6 +633,7 @@ dialog p {
   color: var(--settings-muted);
   font-size: 13px;
   font-weight: 400;
+  font-family: 'SanJiFangYuanFont';
 }
 
 .settings-status {
@@ -736,39 +703,6 @@ dialog p {
 }
 .settings-row p {
   margin: 2px 0 0;
-}
-
-.settings-workspace :deep(.button) {
-  min-width: 0;
-  min-height: 34px;
-  padding: 6px 14px;
-  gap: 8px;
-  border: 1px solid #dedee6;
-  border-radius: 9px;
-  color: var(--settings-text);
-  background: white;
-  font-size: 13px;
-}
-
-.settings-workspace :deep(.button:hover:not(:disabled)) {
-  background: var(--settings-tint);
-  color: var(--settings-accent);
-  border-color: var(--theme-color-light);
-}
-
-.settings-workspace .button.primary {
-  background: var(--theme-color);
-  color: white;
-  border-color: var(--theme-color);
-}
-
-.settings-workspace .button.primary:hover:not(:disabled) {
-  background: var(--theme-color-dark);
-  color: white;
-}
-
-.settings-workspace :deep(.button:disabled) {
-  opacity: 0.55;
 }
 
 .settings-workspace :deep(.toggle-switch) {
@@ -866,62 +800,46 @@ dialog p {
 .theme-caption strong {
   font-size: clamp(19px, 5.7cqw, 31px);
 }
-.theme-caption code {
-  padding: 4px 11px;
-  border-radius: 8px;
-  background: #fffe;
-  letter-spacing: 0.4px;
-  font-size: 13px;
-}
-.theme-color {
-  justify-content: space-between;
+.theme-options {
+  display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   padding: 4px;
 }
-.theme-color button {
-  display: grid;
-  place-items: center;
-  width: clamp(30px, 3vw, 44px);
-  aspect-ratio: 1;
-  border-radius: 50%;
-  border: none;
-  color: white;
-  cursor: pointer;
-  transition: transform 0.15s;
-}
-.theme-color button:hover {
-  transform: translateY(-2px);
-}
-.theme-color button[aria-pressed='true'] {
-  box-shadow:
-    0 0 0 3px white,
-    0 0 0 5px var(--theme-color);
-}
-.custom-color {
-  position: relative;
+.theme-option {
   display: flex;
   align-items: center;
-  justify-content: center;
-  gap: 7px;
-  min-height: 36px;
-  padding: 3px 13px;
-  border: 1px solid #e6dfec;
-  color: #646274;
-  border-radius: 12px;
-  font-size: 13px;
+  gap: 9px;
+  min-height: 40px;
+  padding: 5px 16px 5px 6px;
+  border: 1px solid #e8e4ee;
+  border-radius: 999px;
+  background: white;
+  color: #5d596c;
+  font: inherit;
   font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
 }
-.custom-color:hover {
+.theme-option:hover {
+  background: #f8f7fb;
+}
+.theme-option[aria-pressed='true'] {
+  border-color: color-mix(in srgb, var(--theme-color) 46%, white);
   background: var(--settings-tint);
   color: var(--settings-accent);
 }
-.custom-color input {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
+.theme-swatch {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  color: white;
+  font-size: 13px;
 }
 .about {
   display: grid;
@@ -952,14 +870,13 @@ dialog p {
   color: var(--settings-text);
   font-size: 28px;
   margin-bottom: -8px;
+  font-family: 'SanJiFangYuanFont';
 }
 .about .settings-actions {
   margin-block: 14px 4px;
 }
-.custom-color:focus-within,
 .settings-nav button:focus-visible,
-.theme-color :focus-visible,
-.settings-workspace :deep(.button:focus-visible) {
+.theme-option:focus-visible {
   outline: 2px solid var(--theme-color-dark);
   outline-offset: 2px;
 }

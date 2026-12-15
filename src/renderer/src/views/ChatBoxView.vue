@@ -1,5 +1,5 @@
 <template>
-  <div class="toolMenuContainer">
+  <div class="toolMenuContainer glass-surface glass-surface--raised">
     <!-- 顶部标题栏：拖拽区域 + 窗口控制 -->
     <div class="title-bar">
       <div class="title-left">
@@ -411,8 +411,6 @@ onUnmounted(() => {
 
 <style scoped>
 .toolMenuContainer {
-  /* width: 100vw;
-  height: 100vh; */
   position: fixed;
   inset: 2px;
   box-sizing: border-box;
@@ -420,9 +418,7 @@ onUnmounted(() => {
   flex-direction: column;
   overflow: hidden;
   outline: none;
-  border-radius: 14px;
-  background: #fff;
-  border: 2px solid var(--theme-color-shadow);
+  --surface-radius: 14px;
 }
 
 /* ───── 顶部标题栏 ───── */
@@ -584,14 +580,6 @@ onUnmounted(() => {
   font-size: 32px;
   color: var(--theme-color-shadow, #ffc0d6);
   opacity: 0.4;
-}
-
-.loading-messages {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 20px;
 }
 
 .loading-dot {
@@ -864,59 +852,5 @@ onUnmounted(() => {
   background: var(--theme-color);
   box-shadow: 0 4px 14px rgba(233, 113, 104, 0.4);
   transform: scale(1.05);
-}
-
-/* ───── 工具调用状态栏 ───── */
-.tool-status-bar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  margin: 0 12px 4px;
-  background: rgba(255, 192, 214, 0.12);
-  border: 1px solid rgba(255, 192, 214, 0.3);
-  border-radius: 8px;
-  font-size: 12px;
-  color: #c06a8a;
-  flex-shrink: 0;
-}
-
-.tool-status-dot {
-  flex-shrink: 0;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #ffa0c0;
-  animation: tool-dot-pulse 1.2s ease-in-out infinite;
-}
-
-.tool-status-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-@keyframes tool-dot-pulse {
-  0%,
-  100% {
-    opacity: 0.4;
-    transform: scale(0.8);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.2);
-  }
-}
-
-/* 工具状态栏过渡 */
-.tool-fade-enter-active,
-.tool-fade-leave-active {
-  transition: all 0.3s ease;
-}
-
-.tool-fade-enter-from,
-.tool-fade-leave-to {
-  opacity: 0;
-  transform: translateY(-4px);
 }
 </style>

@@ -24,7 +24,7 @@ export interface AppSettings {
   debugMode: boolean
   // 是否启用静默模式（开机静默启动，不弹出主窗口）
   silentMode: boolean
-  // 主题色
+  // 主题色（取值见 shared/theme 的主题预设）
   themeColor: string
 }
 

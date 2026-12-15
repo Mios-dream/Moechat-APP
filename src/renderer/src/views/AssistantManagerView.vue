@@ -14,7 +14,7 @@
       />
 
       <div class="manager-layout">
-        <aside class="roster panel">
+        <aside class="roster panel glass-surface glass-surface--muted">
           <h2>
             我的助手 <span>{{ assistants.length }}</span>
           </h2>
@@ -56,7 +56,7 @@
         </aside>
 
         <template v-if="current">
-          <section :key="current.name" class="profile panel">
+          <section :key="current.name" class="profile panel glass-surface">
             <div class="profile-top">
               <div class="identity">
                 <h2 :title="current.name">{{ current.name }}</h2>
@@ -64,25 +64,28 @@
                   current.alias.replace(/[,，]/g, ' · ')
                 }}</span>
               </div>
-              <button
-                class="edit"
+              <RoundedButton
+                variant="soft"
+                size="small"
                 title="编辑助手"
                 aria-label="编辑助手"
                 :disabled="locked"
                 @click="openEditor(current)"
               >
                 <font-awesome-icon icon="pen" />编辑
-              </button>
-              <button
+              </RoundedButton>
+              <RoundedButton
                 v-if="current.name !== '澪'"
-                class="remove"
+                variant="danger"
+                size="small"
+                icon-only
                 title="删除助手"
                 aria-label="删除助手"
                 :disabled="locked"
                 @click="requestDelete(current)"
               >
                 <font-awesome-icon icon="trash" />
-              </button>
+              </RoundedButton>
             </div>
             <div class="facts">
               <div class="birthday">
@@ -175,7 +178,7 @@
                 @error="artwork = ''"
               />
             </Transition>
-            <aside class="bond" aria-label="相伴记录">
+            <aside class="bond glass-surface glass-surface--raised" aria-label="相伴记录">
               <span><font-awesome-icon :icon="faCalendarDays" />相伴</span><b>{{ days }} 天</b>
               <span><font-awesome-icon icon="heart" />好感度</span
               ><b>{{ current.userState.love }}</b>
@@ -193,9 +196,9 @@
             </button>
           </article>
         </template>
-        <div v-else-if="loading" class="empty"><Loader /> 正在加载助手…</div>
-        <div v-else class="empty">
-          <img src="../assets/images/助手Q版.png" alt="" />
+        <div v-else-if="loading" class="empty glass-surface"><Loader /> 正在加载助手…</div>
+        <div v-else class="empty glass-surface">
+          <img :src="theme.mascot" alt="" />
           <h2>{{ loadFailed ? '暂时无法读取助手' : '迎接第一位助手' }}</h2>
           <RoundedButton v-if="loadFailed" @click="loadAssistants">重新加载</RoundedButton>
           <RoundedButton v-else-if="assistants.length" @click="selectAssistant(assistants[0])"
@@ -219,6 +222,7 @@
     <ConfirmDialog
       v-model="showConfirm"
       title="删除助手"
+      variant="danger"
       :message="'确定删除「' + deleting + '」及其本地资料、资源和记录吗？删除后无法恢复。'"
       @confirm="deleteAssistant"
     />
@@ -230,6 +234,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import PageHeading from '../components/main/PageHeading.vue'
 import { portraitHue } from '../utils/portraitHue'
 import { useConfigStore } from '../stores/useConfigStore'
+import { useTheme } from '../composables/useTheme'
 import type { AssistantInfo } from '../services/assistantManager'
 import { NotificationService } from '../services/NotificationService'
 import AssistantEditorView from './AssistantEditorView.vue'
@@ -245,6 +250,7 @@ import defaultAvatar from '../assets/images/assistant_avatar_medium.png'
 import officePortrait from '../assets/images/assistant_office.png'
 
 const configStore = useConfigStore()
+const { theme } = useTheme()
 const api = window.api.assistant
 const notifications = NotificationService.getInstance()
 const assistants = ref<AssistantInfo[]>([])
@@ -521,7 +527,7 @@ h3,
 p {
   margin: 0;
 }
-button {
+button:not(.app-button) {
   font: inherit;
   background: transparent;
   color: inherit;
@@ -529,20 +535,19 @@ button {
   cursor: pointer;
   padding: 0;
 }
-button:focus-visible,
+button:not(.app-button):focus-visible,
 .bio:focus-visible {
   outline: 2px solid #a95597;
   outline-offset: -2px;
 }
-button:disabled {
+button:not(.app-button):disabled {
   opacity: 0.6;
   cursor: default;
 }
 .roster h2,
 .profile-top,
-.edit,
 h3,
-.assistant-menu button {
+.assistant-menu button:not(.app-button) {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -557,12 +562,14 @@ h3,
 .poster,
 .empty {
   min-width: 0;
+  overflow: hidden;
+  position: relative;
+}
+.poster {
   background: white;
   border: 1px solid var(--line);
   border-radius: 22px;
   box-shadow: 0 5px 20px #9b688512;
-  overflow: hidden;
-  position: relative;
 }
 .roster {
   padding: clamp(14px, 1.4vw, 24px);
@@ -687,7 +694,6 @@ h3,
   padding: clamp(17px, 2.15vw, 36px);
   display: flex;
   flex-direction: column;
-  background: radial-gradient(ellipse 120% 36% at 0 0, #fff4f8, white);
 }
 .profile-top {
   gap: 6px;
@@ -702,26 +708,6 @@ h3,
   display: block;
   margin-top: 5px;
   letter-spacing: 0.05em;
-}
-.profile-top button {
-  margin-top: 3px;
-  border-radius: 18px;
-  height: 32px;
-  padding: 0 12px;
-  gap: 6px;
-  font-size: 13px;
-  color: #be537a;
-  background: #ffedf4;
-}
-.profile-top .remove {
-  width: 32px;
-  padding: 0;
-  color: #958a99;
-  background: none;
-}
-.profile-top button:hover {
-  background: #ffdfed;
-  color: #b63461;
 }
 .identity h2 {
   font-size: clamp(25px, 2.45vw, 43px);
@@ -799,6 +785,7 @@ h3::after {
 }
 .bio p {
   user-select: text;
+  font-family: 'SanJiFangYuanFont';
 }
 .bio p + p {
   margin-top: 0.55em;
@@ -937,10 +924,7 @@ h3::after {
   background: #fffffff2;
   border: 1px solid white;
   color: #5e5060;
-  font:
-    normal clamp(16px, 1.25vw, 19px)/1.3 'SanJiFangYuanFont',
-    'Microsoft YaHei UI',
-    sans-serif;
+  font: normal clamp(16px, 1.25vw, 19px)/1.3 'SanJiFangYuanFont' !important;
   box-shadow: 0 3px 12px #7d50651c;
   transition: translate 0.2s;
 }
@@ -980,8 +964,6 @@ h3::after {
 }
 .empty {
   grid-column: 2/-1;
-}
-.empty {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -996,38 +978,23 @@ h3::after {
   border: 1px solid var(--line);
   border-radius: 15px;
   padding: 6px;
-}
-.assistant-menu {
   position: fixed;
   z-index: 1100;
   width: 136px;
   box-shadow: 0 4px 20px #33374520;
 }
-.assistant-menu button {
+.assistant-menu button:not(.app-button) {
   width: 100%;
   text-align: left;
   border-radius: 10px;
   padding: 9px 12px;
 }
-.assistant-menu button:hover:not(:disabled) {
+.assistant-menu button:not(.app-button):hover:not(:disabled) {
   background: #fff3f6;
 }
 
 .harmony .manager-layout {
   grid-template-columns: 22% minmax(0, 1fr) 39%;
-}
-.harmony .panel,
-.harmony .empty {
-  background: var(--sheet);
-  backdrop-filter: var(--glass-filter);
-  border: 1px solid var(--glass-line);
-  box-shadow: var(--glass-shadow);
-}
-.harmony .roster {
-  background: var(--veil);
-}
-.harmony .profile {
-  background: linear-gradient(140deg, #fff9fcde, #fffefdce 55%, #fffafbd9);
 }
 .harmony .facts > div {
   box-shadow: inset 0 1px 3px #72538509;
@@ -1119,10 +1086,6 @@ h3::after {
 .harmony .bond {
   top: 1%;
   right: clamp(14px, 1.4vw, 36px);
-  border: 1px solid #fff;
-  background: #fffc;
-  backdrop-filter: blur(12px);
-  box-shadow: var(--glass-shadow);
 }
 .harmony .pet-action {
   left: 46%;

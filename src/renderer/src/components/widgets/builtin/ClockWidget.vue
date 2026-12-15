@@ -293,7 +293,7 @@ defineExpose({
   bottom: -34px;
   width: 126px;
   height: 126px;
-  background: url('../../../assets/images/助手Q版.png') center / contain no-repeat;
+  background: var(--theme-mascot) center / contain no-repeat;
   opacity: 0.24;
   pointer-events: none;
 }

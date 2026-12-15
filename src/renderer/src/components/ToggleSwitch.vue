@@ -51,9 +51,12 @@ function handleChange(event: Event): void {
   height: 30px;
   cursor: pointer;
   border-radius: 15px;
-  background-color: #e1e1e1;
-  transition: all 0.3s ease;
-  border: 1px solid #c8c8c8;
+  background-color: var(--ui-line);
+  transition:
+    background-color var(--ui-motion-fast) var(--ui-ease),
+    border-color var(--ui-motion-fast) var(--ui-ease),
+    box-shadow var(--ui-motion-fast) var(--ui-ease);
+  border: 1px solid var(--ui-line);
 }
 
 .toggle-switch.checked {
@@ -62,7 +65,7 @@ function handleChange(event: Event): void {
 }
 
 .toggle-switch.disabled {
-  border: 1px solid #bcbcbc;
+  border: 1px solid var(--ui-line);
   opacity: 0.6;
   cursor: not-allowed;
 }
@@ -79,7 +82,6 @@ function handleChange(event: Event): void {
   right: 0;
   bottom: 0;
   border-radius: 15px;
-  transition: all 0.3s ease;
 }
 
 .toggle-thumb {
@@ -90,7 +92,7 @@ function handleChange(event: Event): void {
   height: 24px;
   border-radius: 50%;
   background-color: white;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform var(--ui-motion-enter) var(--ui-ease);
   z-index: 1;
 }
 
@@ -105,29 +107,24 @@ function handleChange(event: Event): void {
   height: 0;
 }
 
-/* 悬停效果
+.toggle-switch.checked:not(.disabled):hover {
+  box-shadow: var(--ui-glow);
+}
+
 .toggle-switch:not(.disabled):hover .toggle-thumb {
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
-  transform: scale(1.1);
-} */
-.toggle-switch.checked:hover {
-  box-shadow: 0 0 8px var(--theme-color);
-}
-
-.toggle-switch:hover .toggle-thumb {
   transform: scale(1.1);
 }
 
-.toggle-switch.checked:hover .toggle-thumb {
+.toggle-switch.checked:not(.disabled):hover .toggle-thumb {
   transform: translateX(30px) scale(1.1);
 }
 
 /* 激活效果 */
-.toggle-switch:active .toggle-thumb {
+.toggle-switch:not(.disabled):active .toggle-thumb {
   transform: scale(0.95);
 }
 
-.toggle-switch.checked:active .toggle-thumb {
+.toggle-switch.checked:not(.disabled):active .toggle-thumb {
   transform: translateX(30px) scale(0.95);
 }
 </style>

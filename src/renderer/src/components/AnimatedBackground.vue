@@ -20,13 +20,16 @@ import bgHand from '../assets/images/background/app_background_手.png'
 import bgBangs from '../assets/images/background/app_background_前发刘海.png'
 import bgRibbon from '../assets/images/background/app_background_头发飘带.png'
 
-const props = defineProps<{ petals?: boolean }>()
+const props = withDefaults(defineProps<{ petals?: boolean; character?: boolean }>(), {
+  character: true
+})
 const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
 function updateMotion(): void {
+  scene?.setLayersVisible(props.character)
   scene?.setSakuraVisible(!!props.petals && !motion.matches)
   scene?.setPaused(motion.matches)
 }
-watch(() => props.petals, updateMotion)
+watch(() => [props.petals, props.character], updateMotion)
 const canvasRef = ref<HTMLCanvasElement>()
 let scene: BackgroundScene | null = null
 

@@ -1,15 +1,41 @@
 <template>
   <section class="schedule" aria-labelledby="duty-schedule-heading">
-    <section class="day paper">
-      <div class="day-decoration" aria-hidden="true">
-        <span>✦</span><span>✧</span><span>✦</span>
-      </div>
+    <section class="day glass-surface">
       <header class="day-head">
-        <h2 id="duty-schedule-heading">每日排班</h2>
-        <div class="clock" :style="{ '--period-color': periodColor(minute) }">
+        <div class="sky" aria-hidden="true">
+          <svg viewBox="0 0 320 120" fill="none">
+            <path d="M3 105Q143 9 317 32" stroke="white" stroke-width="2" stroke-dasharray="3 6" />
+            <path
+              d="M0 120Q33 90 56 101C60 76 105 66 124 97Q148 89 162 120M215 120Q234 79 258 93C270 63 302 65 320 80V120Z"
+              fill="white"
+              opacity=".68"
+            />
+            <path
+              d="M84 15Q84 34 100 36Q84 37 84 57Q82 37 67 36Q82 34 84 15M269 39Q271 53 283 54Q271 55 269 69Q267 55 256 54Q267 53 269 39"
+              fill="#ffce67"
+              stroke="white"
+              stroke-width="3"
+            />
+            <path
+              d="M112 44Q113 53 122 54Q113 56 112 65Q110 56 102 54Q110 53 112 44"
+              fill="white"
+            />
+          </svg>
+          <img :src="theme.mascot" alt="" />
+        </div>
+        <div class="clock">
           <font-awesome-icon :icon="icon(minute)" />
-          <time :datetime="formatMinute(minute)">{{ formatMinute(minute) }}</time>
-          <span :title="slots[nowIndex].name || '休息'">{{ slots[nowIndex].name || '休息' }}</span>
+          <time :datetime="clockTime">{{ clockTime }}</time>
+        </div>
+        <div class="summary">
+          <h2 id="duty-schedule-heading">
+            当前安排 <strong :title="onDutyName">{{ onDutyName }}</strong>
+          </h2>
+          <p v-if="nextSlot" :title="nextSlot.name || '休息'">
+            下一时段 · {{ nextSlot.start === 0 ? '明天 ' : '' }}{{ formatMinute(nextSlot.start) }}
+            {{ nextSlot.name || '休息' }}
+          </p>
+          <p v-else>全天同一安排</p>
         </div>
       </header>
 
@@ -18,7 +44,7 @@
           v-for="(slot, i) in slots"
           :key="i"
           type="button"
-          :style="{ flexGrow: duration(i), '--slot-color': color(slot.name) }"
+          :style="{ flexGrow: duration(i), '--slot-color': slotColor(slot.name) }"
           :aria-label="label(i)"
           :title="label(i)"
           :aria-pressed="selected === i"
@@ -29,13 +55,14 @@
         <i aria-hidden="true" :style="{ left: (minute / midnight) * 100 + '%' }" />
       </div>
       <div class="scale" aria-hidden="true">
-        <span v-for="n in 9" :key="n">{{ formatMinute((n - 1) * 180) }}</span>
+        <span v-for="tick in ticks" :key="tick">{{ tick }}</span>
       </div>
     </section>
 
-    <section class="list paper" aria-labelledby="duty-list-heading">
+    <section class="list glass-surface glass-surface--muted" aria-labelledby="duty-list-heading">
       <header class="panel-head">
-        <h2 id="duty-list-heading"><font-awesome-icon :icon="faClock" /> 每日时段</h2>
+        <h2 id="duty-list-heading"><font-awesome-icon :icon="faClock" /> 每日排班</h2>
+        <span class="badge">{{ slots.length }} 个时段</span>
       </header>
       <div class="rows">
         <button
@@ -43,31 +70,37 @@
           :key="i"
           type="button"
           class="row"
+          :aria-current="i === nowIndex ? 'time' : undefined"
           :aria-pressed="selected === i"
           @click="selected = i"
         >
-          <span class="row-icon" :style="{ color: periodColor(slot.start) }">
-            <font-awesome-icon :icon="icon(slot.start)" />
+          <span class="row-icon" :class="{ rest: !slot.name }">
+            <font-awesome-icon :icon="slot.name ? icon(slot.start) : faMoon" />
           </span>
           <span class="row-info">
+            <span class="row-time"
+              >{{ formatMinute(slot.start) }} – {{ formatMinute(end(i)) }}</span
+            >
             <strong :title="slot.name || '休息'">
               {{ slot.name || '休息'
               }}<small v-if="slot.name && !names.includes(slot.name)">（已移除）</small>
             </strong>
-            <span class="row-time"
-              >{{ formatMinute(slot.start) }} – {{ formatMinute(end(i)) }}</span
-            >
           </span>
           <em v-if="i === nowIndex">当前</em>
         </button>
       </div>
-      <p class="preview-note">排班保存在本机，桌宠由你手动切换。</p>
+      <p class="preview-note">
+        <font-awesome-icon :icon="faCircleInfo" /> 排班仅保存在本机，桌宠需手动切换。
+      </p>
     </section>
 
-    <section class="editor paper" aria-labelledby="duty-editor-heading">
+    <section class="editor glass-surface" aria-labelledby="duty-editor-heading">
       <header class="panel-head">
         <h2 id="duty-editor-heading"><font-awesome-icon :icon="faSliders" /> 编辑时段</h2>
-        <small role="status">{{ notice }}</small>
+        <span class="badge"
+          >{{ formatMinute(selectedSlot.start) }} – {{ formatMinute(end(selected)) }} ·
+          {{ durationText }}</span
+        >
       </header>
       <div class="fields">
         <div class="time-fields">
@@ -98,7 +131,7 @@
           <h3 id="duty-assistant-label">选择助手</h3>
           <div class="choices" role="group" aria-labelledby="duty-assistant-label">
             <button
-              v-for="name in [...names, '']"
+              v-for="name in choices"
               :key="name"
               type="button"
               :aria-pressed="selectedSlot.name === name"
@@ -125,19 +158,38 @@
         </div>
       </div>
       <footer>
-        <button type="button" :disabled="!selected" title="将这个时段并入上一段" @click="merge">
-          并入上一段
-        </button>
-        <button type="button" class="split" :disabled="duration(selected) < 2" @click="split">
+        <small role="status" :class="{ error: notice && notice !== '已保存到本机' }">{{
+          notice
+        }}</small>
+        <RoundedButton
+          variant="secondary"
+          size="small"
+          type="button"
+          :disabled="!selected"
+          title="将这个时段并入上一段"
+          @click="merge"
+        >
+          <font-awesome-icon :icon="faObjectGroup" /> 并入上一段
+        </RoundedButton>
+        <RoundedButton
+          variant="primary"
+          size="small"
+          type="button"
+          :disabled="duration(selected) < 2"
+          @click="split"
+        >
           <font-awesome-icon icon="plus" /> 拆分时段
-        </button>
+        </RoundedButton>
       </footer>
     </section>
   </section>
 </template>
 
 <script setup lang="ts">
+import RoundedButton from '../RoundedButton.vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { faCircleInfo } from '@fortawesome/free-solid-svg-icons/faCircleInfo'
+import { faObjectGroup } from '@fortawesome/free-solid-svg-icons/faObjectGroup'
 import { faClock } from '@fortawesome/free-solid-svg-icons/faClock'
 import { faSliders } from '@fortawesome/free-solid-svg-icons/faSliders'
 import { faMoon } from '@fortawesome/free-solid-svg-icons/faMoon'
@@ -145,11 +197,14 @@ import { faSun } from '@fortawesome/free-solid-svg-icons/faSun'
 import { faCloudSun } from '@fortawesome/free-solid-svg-icons/faCloudSun'
 import { formatMinute, midnight, planKey, readPlan } from './dutyPlan'
 import { useConfigStore } from '../../stores/useConfigStore'
+import { useTheme } from '../../composables/useTheme'
 import type { AssistantInfo } from '@shared/types/assistantTypes'
 
+const { theme } = useTheme()
 const slots = ref(readPlan(useConfigStore().config.currentAssistant))
 const assistants = ref<AssistantInfo[]>([])
 const names = computed(() => assistants.value.map((a) => a.name))
+const choices = computed(() => [...names.value, ''])
 const avatars = computed(() =>
   Object.fromEntries(
     assistants.value.map((a) => [a.name, a.avatar ? 'app-resource://' + a.avatar : ''])
@@ -162,20 +217,32 @@ const currentMinute = (): number => {
   return now.getHours() * 60 + now.getMinutes()
 }
 const minute = ref(currentMinute())
+const clockTime = computed(() => formatMinute(minute.value))
+const ticks = Array.from({ length: 9 }, (_, i) => formatMinute(i * 180))
 const end = (i: number): number => slots.value[i + 1]?.start ?? midnight
 const duration = (i: number): number => end(i) - slots.value[i].start
 const nowIndex = computed(() => slots.value.findIndex((_, i) => minute.value < end(i)))
+const onDutyName = computed(() => slots.value[nowIndex.value].name || '休息')
+const nextSlot = computed(() =>
+  slots.value.length > 1 ? slots.value[(nowIndex.value + 1) % slots.value.length] : null
+)
 const selected = ref(nowIndex.value)
 const selectedSlot = computed(() => slots.value[selected.value])
+const durationText = computed(() => {
+  const total = duration(selected.value)
+  const hours = Math.floor(total / 60)
+  const minutes = total % 60
+  if (!minutes) return hours + ' 小时'
+  return (hours ? hours + ' 小时 ' : '') + minutes + ' 分钟'
+})
 const icon = (m: number): typeof faSun =>
   m < 360 || m >= 1080 ? faMoon : m < 720 ? faCloudSun : faSun
-const periodColor = (m: number): string =>
-  m < 360 || m >= 1080 ? '#8271ad' : m < 720 ? '#627fa4' : '#a27344'
-const color = (name: string): string =>
+const assistantSlotColors = ['var(--slot-tint)', '#d6f3ea', '#ffedcc', '#dbeaff']
+const slotColor = (name: string): string =>
   name
-    ? ['var(--slot-pink)', '#dceee9', '#f4e7d1', '#e0e9f4'][names.value.indexOf(name) % 4] ||
-      '#eae1f1'
-    : '#ebe5f1'
+    ? (assistantSlotColors[names.value.indexOf(name) % assistantSlotColors.length] ??
+      'var(--ui-accent-tint)')
+    : 'var(--rest-tint)'
 const label = (i: number): string =>
   formatMinute(slots.value[i].start) +
   ' – ' +
@@ -241,32 +308,24 @@ onUnmounted(() => {
 
 <style scoped>
 .schedule {
-  --ink: #393645;
-  --muted: #70647d;
-  --line: color-mix(in srgb, var(--theme-color) 23%, #eae6ef);
-  --surface: color-mix(in srgb, var(--theme-color) 10%, white);
-  --selected: color-mix(in srgb, var(--theme-color) 22%, white);
-  --slot-pink: color-mix(in srgb, var(--theme-color) 31%, white);
-  --gap: clamp(14px, 1.65vw, 30px);
+  --line: color-mix(in srgb, var(--theme-color) 16%, #f4f2f6);
+  --slot-tint: color-mix(in srgb, var(--theme-color) 33%, white);
+  --rest-tint: #ebe9fa;
+  --pad: clamp(14px, 2.5vh, 26px);
+  --gap: clamp(10px, 1.8vh, 20px);
   display: grid;
-  grid-template-areas:
-    'list day'
-    'list editor';
-  grid-template-columns: clamp(278px, 24vw, 395px) minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: clamp(12px, 1.9vh, 20px) var(--gap);
-  color: var(--ink);
+  grid-template-areas: 'list day' 'list editor';
+  grid-template-columns: clamp(290px, 26vw, 410px) minmax(0, 1fr);
+  grid-template-rows: clamp(146px, 26vh, 250px) minmax(0, 1fr);
+  gap: var(--gap) clamp(16px, 1.65vw, 30px);
+  color: var(--ui-ink);
   font-size: 14px;
   line-height: 1.45;
+  min-height: 405px;
 }
-.paper {
+.schedule > section {
   min-width: 0;
-  border: 1px solid var(--glass-line, white);
-  border-radius: 20px;
-  background: var(--sheet, #fffafe);
-  /* box-shadow: var(--glass-shadow, 0 7px 22px #67507813); */
-  backdrop-filter: var(--glass-filter, none);
-  padding: clamp(13px, 1.6vw, 25px);
+  padding: var(--pad);
 }
 h2,
 h3,
@@ -274,178 +333,194 @@ p {
   margin: 0;
 }
 h2 {
-  font-size: clamp(17px, 1.3vw, 21px);
+  font-size: clamp(17px, 1.25vw, 21px);
 }
-h3 {
-  font-size: 13px;
-}
-button,
+button:not(.app-button),
 input {
   color: inherit;
   font: inherit;
   border: 1px solid transparent;
-  border-radius: 11px;
+  border-radius: 13px;
 }
-button {
+button:not(.app-button) {
   background: transparent;
   cursor: pointer;
+  transition:
+    background var(--ui-motion-fast),
+    border-color var(--ui-motion-fast);
 }
-button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-button:focus-visible,
+button:not(.app-button):focus-visible,
 input:focus-visible {
-  outline: 2px solid var(--theme-color-dark);
+  outline: 2px solid var(--ui-focus);
   outline-offset: 1px;
+  z-index: 1;
+}
+.day-head,
+.clock,
+.summary h2,
+.panel-head,
+.panel-head h2,
+.row,
+.choices button,
+footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 .panel-head,
-.day-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+footer,
+.preview-note {
+  border: 0 dashed var(--line);
 }
 .panel-head {
-  padding: 0 2px clamp(8px, 1.2vh, 14px);
-  border-bottom: 1px dashed var(--line);
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding-bottom: var(--gap);
+  border-bottom-width: 1px;
 }
-.panel-head h2 {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.panel-head h2 svg,
+.preview-note svg {
+  color: var(--theme-color);
 }
-.panel-head h2 svg {
-  color: var(--theme-color-dark);
-  font-size: 0.85em;
-}
-.day {
-  grid-area: day;
-  display: flex;
-  flex-direction: column;
-  min-height: clamp(142px, 24vh, 232px);
-  position: relative;
-  isolation: isolate;
-  row-gap: 6px;
-  background:
-    radial-gradient(ellipse at 50% 94%, #fffcf1 2%, transparent 73%),
-    linear-gradient(105deg, #ebe4f9, #fff2ed 43%, var(--selected) 68%, #e9e4fa);
-}
-.day-decoration {
-  position: absolute;
-  z-index: -1;
-  inset: 0;
-  overflow: hidden;
-  border-radius: inherit;
-  pointer-events: none;
-  color: white;
-  background: radial-gradient(circle, #ffffffb3 1px, transparent 1.4px) 9px 6px / 17px 17px;
-}
-.day-decoration span {
-  position: absolute;
-  top: 3%;
-  left: 28%;
+.badge,
+.row em {
   font:
-    clamp(20px, 3vh, 33px)/1 system-ui,
+    13px/1.5 'SanJiFangYuanFont',
     sans-serif;
-  text-shadow: 0 1px 5px #c99dc640;
+  color: var(--ui-accent-text);
+  background: var(--ui-accent-tint);
+  border-radius: 20px;
+  padding: 3px 10px;
 }
-.day-decoration span:nth-child(2) {
-  top: 27%;
-  left: 42%;
-  font-size: 18px;
+.summary strong,
+.summary p,
+.row strong,
+.choices strong,
+.timeline button {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.day-decoration span:nth-child(3) {
-  top: 12%;
-  left: 59%;
-  font-size: 20px;
-}
-.day h2 {
-  color: #594664;
-}
-.clock {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  max-width: 55%;
-  padding: 4px 9px;
-  color: var(--muted);
-  background: #ffffffc9;
-  border: 1px solid white;
-  border-radius: 18px;
-  font-size: 12px;
-}
-.clock svg {
-  color: var(--period-color);
-  flex: none;
+.summary p,
+.scale,
+.row strong,
+.preview-note,
+.time-help,
+footer small {
+  font:
+    13px/1.5 'SanJiFangYuanFont',
+    sans-serif;
+  color: var(--ui-muted);
 }
 .clock time,
 .row-time,
 .scale {
+  font-family: 'Segoe UI', sans-serif;
   font-variant-numeric: tabular-nums;
 }
+
+/* 全天排班 */
+.schedule .day {
+  grid-area: day;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  padding-block: 0 calc(var(--pad) * 0.65);
+  background:
+    radial-gradient(circle, #fffc 1px, transparent 1.3px) 0 0/16px 16px,
+    linear-gradient(110deg, var(--ui-accent-tint), #fffaf5 52%, var(--slot-tint));
+}
+.day-head {
+  position: relative;
+  gap: clamp(14px, 1.6vw, 28px);
+  isolation: isolate;
+}
+.sky {
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 0 auto;
+  width: 40%;
+  pointer-events: none;
+}
+.sky svg,
+.sky img {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  height: 100%;
+  max-width: 100%;
+  object-fit: contain;
+  object-position: bottom;
+}
+.sky img {
+  right: 20%;
+}
+.clock {
+  color: var(--ui-accent-text);
+  font-size: clamp(20px, 3.6vh, 36px);
+}
+.clock svg {
+  color: var(--theme-color);
+}
 .clock time {
-  color: #584665;
+  font-size: 1.35em;
+  line-height: 1;
   font-weight: 700;
+  letter-spacing: -0.035em;
 }
-.clock span {
-  padding-left: 8px;
-  border-left: 1px solid #e8daeb;
+.summary {
+  min-width: 0;
+  max-width: 43%;
+  border-left: 1px solid var(--ui-accent-line);
+  padding-left: clamp(14px, 1.6vw, 28px);
 }
-.clock span,
-.row strong,
-.choices strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
+.summary h2 {
+  font-size: 14px;
   white-space: nowrap;
+}
+.summary strong {
+  font-size: clamp(17px, 2.5vh, 24px);
+  color: var(--ui-accent-text);
 }
 .timeline {
   position: relative;
   display: flex;
-  margin-top: auto;
-  outline: 3px solid #ffffffac;
+  background: white;
   border-radius: 10px;
-  background: #fffaff;
+  outline: 3px solid white;
+  box-shadow: 0 4px 10px #51385315;
 }
-.timeline button {
+.timeline button:not(.app-button) {
   flex-basis: 0;
   min-width: 0;
-  height: clamp(27px, 4.3vh, 38px);
+  height: clamp(30px, 4.8vh, 48px);
   padding: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: #514259;
-  background: var(--slot-color);
-  background-clip: padding-box;
   border: 0;
-  box-shadow: inset -1px 0 #ffffffdb;
-  border-radius: 4px;
-  font-size: 12px;
+  border-radius: 5px;
+  box-shadow: inset -2px 0 white;
+  background: var(--slot-color);
+  font-size: 13px;
   font-weight: 600;
 }
-.timeline button:first-child {
-  border-radius: 9px 4px 4px 9px;
+.timeline button:not(.app-button):first-child {
+  border-start-start-radius: 10px;
+  border-end-start-radius: 10px;
 }
-.timeline button:last-of-type {
-  border-radius: 4px 9px 9px 4px;
+.timeline button:not(.app-button):last-of-type {
+  border-start-end-radius: 10px;
+  border-end-end-radius: 10px;
 }
-.timeline button:only-of-type {
-  border-radius: inherit;
-}
-.timeline button:hover,
-.timeline button[aria-pressed='true'] {
-  box-shadow: inset 0 0 0 2px var(--theme-color-dark);
+.timeline button:not(.app-button):hover,
+.timeline button:not(.app-button)[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 2px var(--ui-accent-text);
 }
 .timeline i {
   position: absolute;
-  inset-block: -5px -3px;
+  inset-block: -6px -4px;
   width: 2px;
   translate: -50% 0;
   background: var(--theme-color-dark);
   border-radius: 2px;
-  box-shadow: 0 0 0 1px #fff;
+  box-shadow: 0 0 0 1px white;
   pointer-events: none;
 }
 .timeline i::before {
@@ -453,230 +528,258 @@ input:focus-visible {
   position: absolute;
   top: 0;
   left: 50%;
-  width: 7px;
+  width: 8px;
   aspect-ratio: 1;
-  translate: -50% -35%;
+  translate: -50% -40%;
   border-radius: 50%;
   background: inherit;
-  box-shadow: 0 0 0 1px #fff;
+  box-shadow: 0 0 0 2px white;
 }
 .scale {
   display: flex;
   justify-content: space-between;
-  color: #68536f;
-  font-size: 11px;
+  margin-top: 8px;
+  font-size: 12px;
 }
+
+/* 左侧时段和右侧编辑区分别滚动 */
 .list,
 .editor {
-  display: flex;
-  flex-direction: column;
-  gap: clamp(8px, 1.45vh, 15px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: var(--gap);
+  min-height: 0;
 }
 .list {
   grid-area: list;
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  min-height: 0;
-  overflow: hidden;
-}
-.editor {
-  grid-area: editor;
-  overflow: auto;
 }
 .rows,
 .choices {
   display: grid;
-  gap: 6px;
+  align-content: start;
+  padding: 3px;
   overflow: auto;
-  padding: 2px;
-  margin: -2px;
+  gap: clamp(6px, 1vh, 12px);
 }
 .rows {
-  min-height: 0;
-  align-content: start;
-  grid-auto-rows: clamp(44px, 7.1vh, 64px);
+  grid-auto-rows: clamp(50px, 9vh, 86px);
 }
-.row,
-.choices button {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-  border-color: #f0e4ed;
-  background: #fffdfd;
+.rows .row,
+.choices button:not(.app-button) {
+  padding: 5px clamp(9px, 1vw, 16px);
+  border-color: var(--line);
+  background: #ffffffb5;
   text-align: left;
-}
-.row {
-  padding: 3px clamp(7px, 0.9vw, 14px);
+  min-width: 0;
 }
 .row-icon,
-.choice-avatar {
+.choice-avatar,
+.choices img {
   display: grid;
-  flex: none;
   place-items: center;
-  width: clamp(25px, 4.5vh, 37px);
+  width: clamp(30px, 5vh, 48px);
   aspect-ratio: 1;
+  flex: none;
   border-radius: 50%;
-  background: #f2eafa;
+  background: var(--ui-accent-tint);
+  color: var(--ui-accent-text);
+}
+.row-icon.rest {
+  color: #7a6ea4;
+  background: var(--rest-tint);
 }
 .row-info {
   display: grid;
-  flex: 1;
+  gap: 2px;
   min-width: 0;
 }
-.row small {
-  font-weight: 400;
-  color: var(--muted);
-}
-.row-time,
-.preview-note,
-.time-help,
-.panel-head small {
-  color: var(--muted);
-  font-size: 12px;
-}
 .row-time {
+  font-size: clamp(14px, 1.9vh, 18px);
+  font-weight: 600;
   white-space: nowrap;
+}
+.row strong {
+  font-size: 14px;
 }
 .row em {
-  border-radius: 10px;
-  padding: 2px 7px;
-  color: var(--ink);
-  background: var(--slot-pink);
-  white-space: nowrap;
-  font-size: 11px;
-  font-style: normal;
+  flex: none;
+  padding: 2px 8px;
+  margin-left: auto;
+  background: white;
+  color: var(--ui-accent-text);
+  border: 1px solid var(--ui-accent-line);
 }
 .row:hover,
-.choices button:hover {
-  background: var(--surface);
+.choices button:not(.app-button):hover {
+  background: var(--ui-accent-tint);
 }
 .row[aria-pressed='true'],
-.choices button[aria-pressed='true'] {
-  background: var(--selected);
-  border-color: var(--theme-color);
+.choices button:not(.app-button)[aria-pressed='true'] {
+  border-color: var(--ui-accent-line);
+  background: var(--ui-accent-tint);
+  color: var(--ui-accent-text);
+  box-shadow: inset 0 0 0 1px var(--ui-accent-line);
+}
+.row[aria-pressed='true'] .row-icon,
+.choices [aria-pressed='true'] .choice-avatar {
+  background: white;
 }
 .preview-note {
-  margin-top: auto;
-  padding: 2px 2px 0;
+  border-top-width: 1px;
+  padding-top: var(--gap);
+  font-size: 12px;
+}
+.editor {
+  grid-area: editor;
 }
 .fields,
 .times,
 .choices {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(6px, 0.8vw, 13px);
 }
 .fields {
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-  margin-block: auto;
-  gap: clamp(12px, 1.8vw, 30px);
+  gap: var(--pad);
+  grid-template-rows: minmax(0, max-content);
+  align-content: center;
+  min-height: 0;
 }
 .time-fields,
 .assistant-fields {
-  display: grid;
-  align-content: start;
-  gap: 5px;
   min-width: 0;
 }
 .assistant-fields {
-  padding-left: clamp(12px, 1.8vw, 25px);
+  padding-left: var(--pad);
   border-left: 1px solid var(--line);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+}
+.fields :is(input, label, h3, strong) {
+  font-family: 'SanJiFangYuanFont', sans-serif;
+}
+.times {
+  gap: 12px;
+  padding: 0 3px;
 }
 .times label,
 .assistant-fields h3 {
-  color: #5d4c69;
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
 }
 input {
-  display: block;
   width: 100%;
-  height: clamp(32px, 4.8vh, 41px);
-  margin-top: 5px;
-  padding: 0 8px;
-  border-color: #ede1ee;
-  background: #faf5fa;
+  height: clamp(39px, 6.5vh, 56px);
+  margin-top: 8px;
+  padding: 0 12px;
+  border-color: var(--ui-accent-line);
+  color: var(--ui-accent-text);
+  background: var(--ui-accent-tint);
+  font-size: clamp(16px, 2.2vh, 20px);
   font-weight: 600;
+  accent-color: var(--theme-color);
 }
 input:disabled {
-  color: var(--muted);
+  color: var(--ui-muted);
+  background: #f6f6f8;
+  border-color: var(--ui-line);
+}
+.time-help {
+  margin: 10px 3px 0;
 }
 .choices {
-  max-height: clamp(76px, 15vh, 150px);
-  gap: 6px;
+  margin-top: 5px;
+  min-height: 0;
 }
-.choices button {
-  min-height: clamp(32px, 4.8vh, 41px);
-  padding: 3px 7px;
+.choices button:not(.app-button) {
+  min-height: clamp(42px, 7.4vh, 70px);
 }
-.choices img,
-.choice-avatar {
-  width: clamp(22px, 3.7vh, 33px);
-  height: auto;
-  aspect-ratio: 1;
-  flex: none;
+.choices img {
   object-fit: cover;
   object-position: center 20%;
-  border-radius: 50%;
-}
-.choice-avatar {
-  color: #75618d;
-  font-size: 12px;
 }
 .choice-check {
   margin-left: auto;
-  color: var(--theme-color-dark);
-  font-size: 11px;
+  color: var(--ui-accent-text);
 }
 footer {
-  display: flex;
   justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px dashed var(--line);
+  border-top-width: 1px;
+  padding-top: var(--gap);
 }
-footer button {
-  padding: 5px 12px;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
+footer small {
+  margin-right: auto;
 }
-footer button:enabled:hover,
-footer .split {
-  color: var(--ink);
-  background: var(--selected);
+footer .error {
+  color: var(--ui-danger);
 }
-footer .split:enabled:hover {
-  background: var(--slot-pink);
+footer .app-button {
+  --button-height: clamp(32px, 4.8vh, 42px);
+  --button-padding: clamp(12px, 1.3vw, 22px);
+  font-size: 14px;
 }
-@media (min-width: 881px) {
+@media (max-height: 675px) {
   .schedule {
-    height: 100%;
-    min-height: 335px;
+    --pad: 13px;
+    --gap: 8px;
+  }
+  .rows {
+    grid-auto-rows: 49px;
+  }
+  .choices button:not(.app-button) {
+    min-height: 39px;
+    padding-block: 3px;
+  }
+  .choices img,
+  .choice-avatar {
+    width: 28px;
+  }
+}
+@media (max-width: 1050px) {
+  .fields {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-content: start;
+    overflow: auto;
+  }
+  .assistant-fields {
+    padding-left: 0;
+    border-left: 0;
+    min-height: auto;
+  }
+  .summary {
+    max-width: 50%;
+  }
+  .sky {
+    width: 24%;
   }
 }
 @media (max-width: 880px) {
   .schedule {
     grid-template-areas: 'day' 'list' 'editor';
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto;
+    grid-template-rows: 170px auto auto;
   }
-  .rows {
-    max-height: 45vh;
+  .rows,
+  .choices {
+    max-height: 38vh;
+  }
+  .editor {
+    grid-template-rows: auto auto auto;
   }
 }
 @media (max-width: 520px) {
-  .fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .assistant-fields {
-    padding-left: 0;
-    border-left: 0;
-  }
+  .sky,
   .scale span:nth-child(even) {
     display: none;
+  }
+  .summary {
+    max-width: none;
+  }
+  .choices {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>
