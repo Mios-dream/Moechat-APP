@@ -14,13 +14,25 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { ClickEffectService } from '@renderer/services/ClickEffectService'
+import { useConfigStore } from '../stores/useConfigStore'
+import { resolveTheme } from '../theme/themes'
 
 // 光效画布元素引用
 const canvasEl = ref<HTMLCanvasElement | null>(null)
 // 全局点击光效服务单例
 const clickEffectService = ClickEffectService.getInstance()
+const configStore = useConfigStore()
+
+// 主题配置变化时立即同步光效颜色，避免只能等待挂载或窗口 resize 才刷新
+watch(
+  () => configStore.config.themeColor,
+  (color) => {
+    clickEffectService.setThemeColor(resolveTheme(color).color)
+  },
+  { immediate: true }
+)
 
 onMounted(() => {
   if (canvasEl.value) {

@@ -1624,7 +1624,7 @@ const applySelectedPreset = (name: string): void => {
   padding-bottom: clamp(106px, 15.7vh, 133px);
   gap: clamp(12px, 1.8vh, 22px);
   font:
-    14px/1.55 'Microsoft YaHei UI',
+    14px/1.55 'SanJiFangYuanFont',
     sans-serif;
   text-align: left;
   color: #423c50;
@@ -1636,6 +1636,7 @@ h4 {
 }
 button:not(.app-button) {
   font: inherit;
+  font-family: 'LoliFont';
   cursor: pointer;
   border: none;
   background: transparent;

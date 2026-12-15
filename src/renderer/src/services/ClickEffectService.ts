@@ -699,12 +699,12 @@ export class ClickEffectService {
     this.clearMain()
   }
 
-  /** 读取 CSS 变量 --theme-color 作为主题色，并推导环带起点/终点色 */
-  private readThemeColor(): void {
-    if (typeof document === 'undefined') {
-      return
-    }
-    const raw = getComputedStyle(document.documentElement).getPropertyValue('--theme-color').trim()
+  /**
+   * 设置当前主题色，并推导环带终点色。
+   * 由主题配置变化时直接调用，使光效无需等待挂载或窗口尺寸变化即可换色。
+   */
+  setThemeColor(color: string): void {
+    const raw = color.trim()
     const parsed = ClickEffectService.parseColor(raw)
     if (parsed) {
       // 按减淡系数向白色混入，提升明度、保持色相
@@ -719,6 +719,15 @@ export class ClickEffectService {
     }
     // 环带终点色 = (主题色 + 白色×2) / 3，与参考实现 ringsEndColorFromRgb 一致
     this.ringsEndColor = this.colorRgb.map((n) => (n + 255 * 2) / 3) as [number, number, number]
+  }
+
+  /** 从文档 CSS 变量读取主题色（挂载与尺寸变化时的兜底同步） */
+  private readThemeColor(): void {
+    if (typeof document === 'undefined') {
+      return
+    }
+    const raw = getComputedStyle(document.documentElement).getPropertyValue('--theme-color')
+    this.setThemeColor(raw)
   }
 
   /** 解析主题色字符串，支持 rgb() 与十六进制写法，解析失败返回 null */

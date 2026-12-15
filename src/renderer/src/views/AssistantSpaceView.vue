@@ -366,6 +366,7 @@ onUnmounted(() => {
 .tools button,
 .status button {
   font: inherit;
+  font-family: 'LoliFont';
   border: 0;
   cursor: pointer;
   padding: 0;
@@ -439,6 +440,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 6px;
   font-weight: 650;
+  font-family: 'LoliFont';
   font-size: 12px;
   color: #d94871;
 }
@@ -485,6 +487,7 @@ onUnmounted(() => {
 .time time {
   font-size: 17px;
   font-weight: 650;
+  font-family: 'LoliFont';
   font-variant-numeric: tabular-nums;
 }
 .tools .preferences {
@@ -527,6 +530,7 @@ onUnmounted(() => {
   white-space: nowrap;
   font-size: 17px;
   font-weight: 700;
+  font-family: 'LoliFont';
   letter-spacing: 2px;
   border: 2px solid white;
 }

@@ -76,6 +76,7 @@ watch(
   transform: translate(-50%, -50%);
   font-size: 12px;
   font-weight: bold;
+  font-family: 'LoliFont';
   color: white;
   text-shadow: 0 0 2px rgba(255, 255, 255, 0.8);
 }

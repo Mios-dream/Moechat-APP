@@ -342,6 +342,7 @@ async function maintainWorldbook(rebuild: boolean): Promise<void> {
   color: var(--settings-text);
   font-size: 15px;
   font-weight: 650;
+  font-family: 'LoliFont';
 }
 
 .field-grid {
@@ -412,6 +413,7 @@ async function maintainWorldbook(rebuild: boolean): Promise<void> {
 .toggle-row label {
   font-size: 13px;
   font-weight: 600;
+  font-family: 'LoliFont';
 }
 
 .worldbook-body {

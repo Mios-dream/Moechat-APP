@@ -313,6 +313,7 @@ defineExpose({
   color: #4a3142;
   font-size: 14px;
   font-weight: 700;
+  font-family: 'LoliFont';
 }
 
 .location-text {
@@ -335,6 +336,7 @@ defineExpose({
   color: #6f2b43;
   font-size: 14px;
   font-weight: 800;
+  font-family: 'LoliFont';
 }
 
 .condition-icon {
@@ -355,6 +357,7 @@ defineExpose({
 .temp-value {
   font-size: 52px;
   font-weight: 900;
+  font-family: 'LoliFont';
   line-height: 1;
   color: var(--theme-color, #fb7299);
   letter-spacing: -0.02em;
@@ -364,6 +367,7 @@ defineExpose({
 .temp-unit {
   font-size: 18px;
   font-weight: 800;
+  font-family: 'LoliFont';
   color: var(--theme-color, #fb7299);
   margin-top: 6px;
   margin-left: 2px;

@@ -204,7 +204,7 @@ function switchTo(tab: string): void {
   overflow: hidden;
   color: #353744;
   background: #f7f8fb;
-  font-family: 'Segoe UI', 'Microsoft YaHei UI', sans-serif;
+  font-family: 'SanJiFangYuanFont';
 }
 .workspace-background {
   position: absolute;

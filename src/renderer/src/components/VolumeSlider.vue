@@ -133,5 +133,6 @@ const handleInput = (event: Event) => {
   font-size: 14px;
   color: #fb7299;
   font-weight: bold;
+  font-family: 'LoliFont';
 }
 </style>

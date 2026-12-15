@@ -44,29 +44,37 @@ function handleChange(event: Event): void {
 
 <style scoped>
 .toggle-switch {
+  --toggle-width: 44px;
+  --toggle-height: 24px;
+  --toggle-inset: 3px;
+  --toggle-thumb-size: calc(var(--toggle-height) - var(--toggle-inset) * 2);
+  --toggle-travel: calc(var(--toggle-width) - var(--toggle-thumb-size) - var(--toggle-inset) * 2);
+
   position: relative;
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
   flex: 0 0 auto;
-  width: 60px;
-  height: 30px;
+  width: var(--toggle-width);
+  height: var(--toggle-height);
   cursor: pointer;
-  border-radius: 15px;
-  background-color: var(--ui-line);
+  border: 0;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--ui-ink) 16%, white);
+  box-shadow: inset 0 1px 3px rgb(64 42 61 / 10%);
   transition:
     background-color var(--ui-motion-fast) var(--ui-ease),
-    border-color var(--ui-motion-fast) var(--ui-ease),
     box-shadow var(--ui-motion-fast) var(--ui-ease);
-  border: 1px solid var(--ui-line);
 }
 
 .toggle-switch.checked {
-  background-color: var(--theme-color-light);
-  border: 1px solid var(--theme-color);
+  background-color: var(--theme-color);
+  box-shadow:
+    inset 0 1px 2px color-mix(in srgb, var(--theme-color) 45%, transparent),
+    0 3px 9px color-mix(in srgb, var(--theme-color) 24%, transparent);
 }
 
 .toggle-switch.disabled {
-  border: 1px solid var(--ui-line);
-  opacity: 0.6;
+  opacity: 0.5;
   cursor: not-allowed;
 }
 
@@ -77,54 +85,69 @@ function handleChange(event: Event): void {
 
 .toggle-slider {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  border-radius: 15px;
+  inset: 0;
+  border-radius: inherit;
 }
 
 .toggle-thumb {
   position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 24px;
-  height: 24px;
+  top: var(--toggle-inset);
+  left: var(--toggle-inset);
+  width: var(--toggle-thumb-size);
+  height: var(--toggle-thumb-size);
   border-radius: 50%;
   background-color: white;
-  transition: transform var(--ui-motion-enter) var(--ui-ease);
+  box-shadow:
+    0 1px 3px rgb(72 45 64 / 24%),
+    0 0 0 0.5px rgb(72 45 64 / 6%);
+  translate: 0 0;
+  scale: 1;
+  transition:
+    translate 260ms linear(0, 0.42 14%, 0.9 40%, 1.03 62%, 1),
+    scale var(--ui-motion-fast) var(--ui-ease);
   z-index: 1;
 }
 
 .toggle-switch.checked .toggle-thumb {
-  transform: translateX(30px);
+  translate: var(--toggle-travel) 0;
 }
 
 .toggle-input {
   position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
   opacity: 0;
-  width: 0;
-  height: 0;
+  cursor: inherit;
+}
+
+.toggle-switch:not(.disabled):hover {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-color) 13%, transparent);
 }
 
 .toggle-switch.checked:not(.disabled):hover {
-  box-shadow: var(--ui-glow);
+  box-shadow:
+    0 0 0 3px color-mix(in srgb, var(--theme-color) 16%, transparent),
+    0 3px 9px color-mix(in srgb, var(--theme-color) 24%, transparent);
 }
 
 .toggle-switch:not(.disabled):hover .toggle-thumb {
-  transform: scale(1.1);
+  scale: 1.06;
 }
 
-.toggle-switch.checked:not(.disabled):hover .toggle-thumb {
-  transform: translateX(30px) scale(1.1);
-}
-
-/* 激活效果 */
 .toggle-switch:not(.disabled):active .toggle-thumb {
-  transform: scale(0.95);
+  scale: 0.94;
 }
 
-.toggle-switch.checked:not(.disabled):active .toggle-thumb {
-  transform: translateX(30px) scale(0.95);
+.toggle-switch:not(.disabled):active {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--theme-color) 10%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .toggle-switch,
+  .toggle-thumb {
+    transition: none;
+  }
 }
 </style>

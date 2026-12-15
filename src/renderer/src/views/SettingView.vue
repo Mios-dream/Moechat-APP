@@ -493,8 +493,7 @@ function change<K extends keyof typeof config.value>(
   grid-template-rows: auto minmax(0, 1fr);
   color: var(--settings-text);
   font:
-    14px/1.5 'Segoe UI',
-    'Microsoft YaHei UI',
+    14px/1.5 'SanJiFangYuanFont',
     sans-serif;
 }
 
@@ -548,6 +547,7 @@ dialog p {
   font-size: 13px;
   color: var(--settings-muted);
   font-weight: 600;
+  font-family: 'LoliFont';
 }
 .settings-group h2 svg {
   color: #ffbb65;
@@ -688,6 +688,7 @@ dialog p {
   background: color-mix(in srgb, var(--tone, #e9e3ed) 5%, white);
   padding: 8px clamp(12px, 1.1vw, 21px);
   font-weight: 600;
+  font-family: 'LoliFont';
   gap: clamp(10px, 1vw, 18px);
 }
 .settings-row > div {
@@ -703,31 +704,6 @@ dialog p {
 }
 .settings-row p {
   margin: 2px 0 0;
-}
-
-.settings-workspace :deep(.toggle-switch) {
-  width: 44px;
-  height: 24px;
-  border: 0;
-  background: #d7d9e1;
-}
-
-.settings-workspace :deep(.toggle-thumb) {
-  width: 18px;
-  height: 18px;
-  box-shadow: 0 1px 2px rgb(26 22 32 / 12%);
-}
-
-.settings-workspace :deep(.toggle-switch.checked) {
-  background: var(--theme-color);
-}
-
-.settings-workspace :deep(.toggle-switch.checked .toggle-thumb) {
-  transform: translateX(20px);
-}
-
-.settings-workspace :deep(.toggle-switch:hover) {
-  box-shadow: 0 0 0 3px var(--settings-tint);
 }
 
 .appearance {
@@ -817,6 +793,7 @@ dialog p {
   background: white;
   color: #5d596c;
   font: inherit;
+  font-family: 'LoliFont';
   font-weight: 600;
   cursor: pointer;
   transition:

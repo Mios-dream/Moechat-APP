@@ -49,6 +49,7 @@ withDefaults(
   background: var(--button-background);
   color: var(--button-color);
   font: inherit;
+  font-family: 'LoliFont';
   font-size: 13px;
   font-weight: 600;
   line-height: 1.2;

@@ -344,6 +344,7 @@ input {
 }
 button:not(.app-button) {
   background: transparent;
+  font-family: 'LoliFont';
   cursor: pointer;
   transition:
     background var(--ui-motion-fast),

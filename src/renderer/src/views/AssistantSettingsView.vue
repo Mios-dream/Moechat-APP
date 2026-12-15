@@ -347,6 +347,7 @@ watch(
 .panel-title {
   font-size: 16px;
   font-weight: bold;
+  font-family: 'LoliFont';
   letter-spacing: 1px;
 }
 
@@ -379,6 +380,7 @@ watch(
 .section-title {
   font-size: 13px;
   font-weight: bold;
+  font-family: 'LoliFont';
   color: #fb7299;
   margin-top: 14px;
   margin-bottom: 6px;
@@ -525,6 +527,7 @@ watch(
   font-size: 12px;
   color: #fb7299;
   font-weight: bold;
+  font-family: 'LoliFont';
   min-width: 36px;
   text-align: right;
 }

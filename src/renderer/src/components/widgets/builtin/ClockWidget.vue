@@ -328,6 +328,7 @@ defineExpose({
   color: #8b1e3f;
   font-size: 12px;
   font-weight: 800;
+  font-family: 'LoliFont';
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -360,6 +361,7 @@ defineExpose({
   gap: 2px;
   font-size: clamp(34px, 16vw, 58px);
   font-weight: 900;
+  font-family: 'LoliFont';
   color: #8b1e3f;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -379,6 +381,7 @@ defineExpose({
 .time-separator {
   color: #ff8bb5;
   font-weight: 800;
+  font-family: 'LoliFont';
   opacity: 1;
   transition: opacity 0.3s ease;
 }
@@ -403,6 +406,7 @@ defineExpose({
   background: #fff7fa;
   font-size: 14px;
   font-weight: 800;
+  font-family: 'LoliFont';
   color: var(--theme-color, #fb7299);
   margin-left: 8px;
 }
@@ -443,6 +447,7 @@ defineExpose({
   color: var(--theme-color, #fb7299);
   font-size: 13px;
   font-weight: 800;
+  font-family: 'LoliFont';
 }
 
 .clock-controls {
@@ -462,6 +467,7 @@ defineExpose({
   color: #8b1e3f;
   font-size: 12px;
   font-weight: 800;
+  font-family: 'LoliFont';
   cursor: pointer;
   transition: all 0.2s ease;
 }

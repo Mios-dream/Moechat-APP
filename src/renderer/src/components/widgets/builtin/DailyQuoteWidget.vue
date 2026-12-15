@@ -243,6 +243,7 @@ defineExpose({
   color: #8b1e3f;
   font-size: 12px;
   font-weight: 900;
+  font-family: 'LoliFont';
   letter-spacing: 0.06em;
 }
 
@@ -283,6 +284,7 @@ defineExpose({
   padding: 8px;
   text-align: left;
   font-weight: 700;
+  font-family: 'LoliFont';
   transition:
     opacity 0.3s ease,
     transform 0.3s ease;
@@ -322,6 +324,7 @@ defineExpose({
 
 .source-author {
   font-weight: 900;
+  font-family: 'LoliFont';
   color: #8b1e3f;
 }
 
@@ -350,6 +353,7 @@ defineExpose({
   gap: 6px;
   font-size: 13px;
   font-weight: 800;
+  font-family: 'LoliFont';
   transition: all 0.2s ease;
 }
 

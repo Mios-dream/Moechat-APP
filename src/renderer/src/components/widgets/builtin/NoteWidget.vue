@@ -320,6 +320,7 @@ defineExpose({
   color: white;
   font-size: 11px;
   font-weight: 900;
+  font-family: 'LoliFont';
   letter-spacing: 0.08em;
   text-align: center;
   transform: rotate(-38deg);
@@ -343,6 +344,7 @@ defineExpose({
   background: transparent;
   font-size: 17px;
   font-weight: 900;
+  font-family: 'LoliFont';
   color: #8b1e3f;
   outline: none;
 }
@@ -350,6 +352,7 @@ defineExpose({
 .note-title-input::placeholder {
   color: #999;
   font-weight: 400;
+  font-family: 'SanJiFangYuanFont';
 }
 
 .note-actions {
@@ -416,7 +419,7 @@ defineExpose({
   color: #6f2b43;
   resize: none;
   outline: none;
-  font-family: inherit;
+  font-family: 'LoliFont';
   font-weight: 600;
 }
 

@@ -473,6 +473,7 @@ onUnmounted(() => {
 }
 .chat-error button {
   font: inherit;
+  font-family: 'LoliFont';
   color: inherit;
   cursor: pointer;
   border: 0;
@@ -485,6 +486,7 @@ onUnmounted(() => {
   color: #6f2b43;
   white-space: nowrap;
   font-weight: 600;
+  font-family: 'LoliFont';
 }
 
 .title-right {

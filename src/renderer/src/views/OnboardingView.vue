@@ -1214,7 +1214,7 @@ onUnmounted(() => {
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  font-family: inherit;
+  font-family: 'LoliFont';
   letter-spacing: 0.04em;
   transition:
     background 0.22s ease,
@@ -1638,7 +1638,7 @@ onUnmounted(() => {
   color: rgba(180, 100, 120, 0.55);
   font-size: 11px;
   cursor: pointer;
-  font-family: inherit;
+  font-family: 'LoliFont';
   letter-spacing: 0.03em;
   backdrop-filter: blur(4px);
   transition:

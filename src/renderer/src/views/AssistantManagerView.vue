@@ -504,7 +504,7 @@ onUnmounted(() => {
   --line: #f1e4ee;
   color: var(--ink);
   font:
-    14px/1.5 'Microsoft YaHei UI',
+    14px/1.5 'SanJiFangYuanFont',
     system-ui,
     sans-serif;
   text-align: left;
@@ -529,6 +529,7 @@ p {
 }
 button:not(.app-button) {
   font: inherit;
+  font-family: 'LoliFont';
   background: transparent;
   color: inherit;
   border: 0;

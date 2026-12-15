@@ -1009,7 +1009,7 @@ defineExpose({
   background: white;
   color: #b08898;
   font-size: 12px;
-  font-family: inherit;
+  font-family: 'LoliFont';
   cursor: pointer;
   transition: all 0.24s ease;
 }

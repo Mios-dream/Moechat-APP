@@ -388,6 +388,7 @@ onUnmounted(() => {
   min-height: 32px;
   padding: 6px 10px;
   font: inherit;
+  font-family: 'LoliFont';
   color: #515362;
   cursor: pointer;
   flex-shrink: 0;
@@ -491,6 +492,7 @@ header img,
   font-size: 16px;
   line-height: 1.5;
   font-weight: 600;
+  font-family: 'LoliFont';
   letter-spacing: 0.2px;
 }
 .note-actions {
@@ -535,6 +537,7 @@ button.primary {
   color: white;
   padding: 7px 14px;
   font-weight: 600;
+  font-family: 'LoliFont';
 }
 .actions .primary {
   margin-left: auto;

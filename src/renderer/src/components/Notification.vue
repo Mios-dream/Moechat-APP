@@ -1,13 +1,12 @@
 <template>
   <teleport to="body">
-    <div class="notification-container">
-      <transition-group name="notification" tag="div">
+    <div class="notification-container" aria-live="polite">
+      <transition-group name="notification" tag="div" class="notification-list">
         <div
           v-for="notification in notifications"
           :key="notification.id"
           class="notification"
           :class="`notification-${notification.type}`"
-          :style="{ top: `${notification.index * 10}px` }"
         >
           <div class="notification-icon-container">
             <div class="notification-icon">
@@ -18,8 +17,13 @@
             <div class="notification-title">{{ notification.title }}</div>
             <div class="notification-message">{{ notification?.message }}</div>
           </div>
-          <button class="notification-close" @click="removeNotification(notification.id)">
-            <font-awesome-icon icon="times" />
+          <button
+            type="button"
+            class="notification-close"
+            aria-label="关闭提示"
+            @click="removeNotification(notification.id)"
+          >
+            <font-awesome-icon icon="xmark" />
           </button>
         </div>
       </transition-group>
@@ -39,7 +43,6 @@ interface Notification {
   title: string
   message?: string
   duration: number
-  index: number
 }
 
 const notifications = ref<Notification[]>([])
@@ -64,7 +67,7 @@ function getIconForType(type: string): string {
 }
 
 // 添加通知
-function addNotification(notification: Omit<Notification, 'id' | 'index'>): void {
+function addNotification(notification: Omit<Notification, 'id'>): void {
   if (notification.key) {
     const existing = notifications.value.find((item) => item.key === notification.key)
     if (existing) {
@@ -85,14 +88,10 @@ function addNotification(notification: Omit<Notification, 'id' | 'index'>): void
 
   const newNotification: Notification = {
     ...notification,
-    id: nextId++,
-    index: notifications.value.length
+    id: nextId++
   }
 
   notifications.value.push(newNotification)
-
-  // 更新所有通知的索引
-  updateNotificationsIndex()
 
   setupAutoClose(newNotification.id, notification.duration)
 }
@@ -127,16 +126,7 @@ function removeNotification(id: number): void {
   const index = notifications.value.findIndex((n) => n.id === id)
   if (index !== -1) {
     notifications.value.splice(index, 1)
-    // 更新剩余通知的索引
-    updateNotificationsIndex()
   }
-}
-
-// 更新通知索引，用于计算位置
-function updateNotificationsIndex(): void {
-  notifications.value.forEach((notification, index) => {
-    notification.index = index
-  })
 }
 
 // 监听通知服务的通知事件
@@ -152,37 +142,53 @@ onUnmounted(() => {
 <style scoped>
 .notification-container {
   position: fixed;
-  top: 100px;
-  right: 50px;
+  top: 72px;
+  right: clamp(16px, 3vw, 36px);
   z-index: 9999;
-  max-width: 320px;
+  width: min(360px, calc(100vw - 32px));
+  pointer-events: none;
+}
+
+.notification-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
 .notification {
-  background-color: white;
-  border-radius: 8px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  padding: 12px 16px;
-  margin-bottom: 10px;
+  --toast-accent: var(--theme-color);
+  --toast-tint: color-mix(in srgb, var(--theme-color) 13%, white);
+  position: relative;
+  pointer-events: auto;
+  width: 100%;
+  background: rgb(255 255 255 / 93%);
+  border: 1px solid color-mix(in srgb, var(--toast-accent) 16%, white);
+  border-radius: 18px;
+  box-shadow:
+    0 10px 28px color-mix(in srgb, var(--ui-ink) 12%, transparent),
+    inset 0 1px 0 rgb(255 255 255 / 70%);
+  backdrop-filter: blur(18px) saturate(125%);
+  padding: 13px 12px 13px 14px;
   display: flex;
   align-items: center;
-  transition: all 0.3s ease;
-  position: relative;
+  gap: 11px;
   overflow: hidden;
 }
 
 .notification-icon-container {
   width: 36px;
   height: 36px;
-  border-radius: 5px;
-  margin-right: 12px;
+  flex: 0 0 auto;
+  border-radius: 12px;
+  background-color: var(--toast-tint);
+  color: var(--toast-accent);
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .notification-icon {
-  font-size: 20px;
+  font-size: 16px;
 }
 
 .notification-content {
@@ -192,97 +198,103 @@ onUnmounted(() => {
 
 .notification-title {
   font-weight: bold;
-  font-size: 14px;
-  margin-bottom: 4px;
+  font-family: 'LoliFont';
+  font-size: 15px;
+  line-height: 1.3;
+  color: color-mix(in srgb, var(--toast-accent) 30%, var(--ui-ink));
+  margin-bottom: 3px;
 }
 
 .notification-message {
   font-size: 13px;
-  color: #666;
-  line-height: 1.4;
+  color: color-mix(in srgb, var(--ui-ink) 66%, white);
+  line-height: 1.55;
   overflow: hidden;
   text-overflow: ellipsis;
   display: -webkit-box;
-  line-clamp: 4;
-  -webkit-line-clamp: 4;
+  line-clamp: 3;
+  -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
 }
 
 .notification-close {
-  background: none;
-  border: none;
-  font-size: 16px;
-  color: #999;
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  background: transparent;
+  border: 0;
+  font-size: 12px;
+  color: color-mix(in srgb, var(--ui-ink) 46%, white);
   cursor: pointer;
-  padding: 4px;
-  margin-left: 8px;
-  flex-shrink: 0;
+  padding: 0;
+  margin-left: 2px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 4px;
-  transition: all 0.2s;
+  border-radius: 50%;
+  transition:
+    background-color var(--ui-motion-fast) var(--ui-ease),
+    color var(--ui-motion-fast) var(--ui-ease);
 }
 
 .notification-close:hover {
-  background-color: #f5f5f5;
-  color: #333;
+  background-color: var(--toast-tint);
+  color: var(--toast-accent);
 }
 
 /* 通知类型样式 */
 .notification-info {
-  border: 1px solid #188fff61;
-}
-
-.notification-info .notification-icon-container {
-  background-color: #188fff34;
-  color: #1890ff;
+  --toast-accent: var(--theme-color);
+  --toast-tint: color-mix(in srgb, var(--theme-color) 13%, white);
 }
 
 .notification-success {
-  border: 1px solid #52c41a61;
-}
-
-.notification-success .notification-icon-container {
-  background-color: #52c41a34;
-  color: #52c41a;
+  --toast-accent: #66c2a3;
+  --toast-tint: #eaf9f3;
 }
 
 .notification-warning {
-  border: 1px solid #faad1461;
-}
-
-.notification-warning .notification-icon-container {
-  background-color: #faad1434;
-  color: #faad14;
+  --toast-accent: #e8b968;
+  --toast-tint: #fff6e6;
 }
 
 .notification-error {
-  border: 1px solid #f5222d61;
-}
-
-.notification-error .notification-icon-container {
-  background-color: #f5222d34;
-  color: #f5222d;
+  --toast-accent: #ef8a9c;
+  --toast-tint: #fff1f4;
 }
 
 /* 过渡动画 */
-.notification-enter-active,
+.notification-enter-active {
+  transition:
+    opacity 220ms ease-out,
+    transform 250ms cubic-bezier(0.2, 0.65, 0.3, 1);
+}
+
 .notification-leave-active {
-  transition: all 0.3s ease;
+  transition:
+    opacity 200ms ease-in,
+    transform 200ms ease-in;
 }
 
 .notification-enter-from {
-  transform: translateX(100%);
+  transform: translateX(18px) scale(0.96);
   opacity: 0;
 }
 
 .notification-leave-to {
-  transform: translateX(100%);
+  transform: translateX(18px) scale(0.96);
   opacity: 0;
 }
 
 .notification-move {
-  transition: top 0.3s ease;
+  transition: transform 240ms cubic-bezier(0.2, 0.65, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notification-enter-active,
+  .notification-leave-active,
+  .notification-move {
+    transition: none;
+  }
 }
 </style>

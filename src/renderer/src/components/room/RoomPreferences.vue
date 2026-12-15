@@ -170,6 +170,9 @@ select {
   font: inherit;
   padding: 6px 12px;
 }
+button {
+  font-family: 'LoliFont';
+}
 button:hover {
   color: var(--theme-color);
 }

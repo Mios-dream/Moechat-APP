@@ -154,12 +154,14 @@ defineExpose({
 
 .version-label {
   font-weight: bold;
+  font-family: 'LoliFont';
   color: #666;
   margin-right: 5px;
 }
 
 .version-number {
   font-weight: bold;
+  font-family: 'LoliFont';
 }
 
 .version-number.new-version {
@@ -199,6 +201,7 @@ defineExpose({
 
 .progress-text {
   font-weight: 600;
+  font-family: 'LoliFont';
   color: #fb7299;
 }
 

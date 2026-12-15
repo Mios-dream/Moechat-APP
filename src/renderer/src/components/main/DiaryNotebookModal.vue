@@ -264,7 +264,7 @@ watch(
     0 6px 0 #c77692;
   color: var(--ink);
   font:
-    14px/1.6 'Microsoft YaHei UI',
+    14px/1.6 'SanJiFangYuanFont',
     sans-serif;
   -webkit-app-region: no-drag;
 }
@@ -294,6 +294,7 @@ button {
   justify-content: center;
   gap: 6px;
   font: inherit;
+  font-family: 'LoliFont';
   color: inherit;
   background: none;
   border: 0;
@@ -399,6 +400,7 @@ h2 span,
 .date {
   font-variant-numeric: tabular-nums;
   font-weight: 600;
+  font-family: 'LoliFont';
 }
 .label {
   color: #85665b;

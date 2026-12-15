@@ -15,16 +15,34 @@ body {
   padding: 0;
 }
 
+html {
+  font-family: 'SanJiFangYuanFont';
+}
+
 * {
   box-sizing: border-box;
   user-select: none;
   scrollbar-width: thin;
   scrollbar-color: var(--ui-accent-line) transparent;
+  font-family: inherit;
+}
+
+/* 加粗文字使用更轻盈的 LoliFont，避免 SanJiFangYuanFont 在加粗下的拥挤感 */
+b,
+strong,
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+th {
   font-family: 'LoliFont';
 }
 
-:where(form label, form legend, form input, form select, form option, form textarea, form button) {
-  font-family: 'SanJiFangYuanFont';
+/* 按钮文字统一使用 LoliFont */
+button {
+  font-family: 'LoliFont';
 }
 
 .page-title {

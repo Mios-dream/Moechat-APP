@@ -449,7 +449,7 @@ onUnmounted(() => unsubscribe?.())
   text-align: left;
   padding: var(--page-padding);
   font:
-    14px/1.5 'Microsoft YaHei UI',
+    14px/1.5 'SanJiFangYuanFont',
     system-ui,
     sans-serif;
 }
@@ -495,7 +495,7 @@ p {
   color: var(--muted);
 }
 h2 small {
-  color: #b74e71;
+  color: var(--ui-accent-text);
   background: var(--ui-accent-tint);
   padding: 2px 9px;
   border-radius: 20px;
@@ -505,6 +505,7 @@ button {
   border: 0;
   color: var(--muted);
   font: inherit;
+  font-family: 'LoliFont';
   cursor: pointer;
   border-radius: 10px;
   background: transparent;
@@ -514,11 +515,11 @@ button {
     color 0.2s;
 }
 button:focus-visible {
-  outline: 3px solid #a272c8;
+  outline: 3px solid var(--ui-accent-text);
   outline-offset: 1px;
 }
 button:hover:not(:disabled) {
-  color: #bb456a;
+  color: var(--ui-accent-text);
   background: var(--ui-accent-tint);
 }
 button:disabled {
@@ -833,6 +834,7 @@ article p {
 }
 .tip-head {
   font-weight: 600;
+  font-family: 'LoliFont';
   color: #9771ba;
   font-size: clamp(13px, 0.95vw, 16px);
 }
